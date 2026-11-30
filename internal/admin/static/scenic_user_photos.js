@@ -9,7 +9,8 @@ const ScenicGallery = (() => {
     files = $('scenicGalleryFiles');
   const dialog = $('scenicPhotoDetail'),
     image = $('scenicPhotoImage'),
-    field = $('scenicPhotoCaption');
+    field = $('scenicPhotoCaption'),
+    detailDownload = $('downloadScenicPhoto');
   const canWrite = () => AdminAccess.can('scenic_spots', true);
   const newPage = () => ({ items: [], cursor: '', loaded: false, error: '' });
   const isUser = (p) => !!p.track_id;
@@ -30,6 +31,7 @@ const ScenicGallery = (() => {
     mode,
     visible,
     count,
+    includedCount,
     reading,
     writing,
     selected,
@@ -59,20 +61,21 @@ const ScenicGallery = (() => {
   function detailsFacts() {
     if (!selected) return;
     const p = selected;
-    const dims = image.naturalWidth ? image.naturalWidth + ' × ' + image.naturalHeight + ' px' : '';
-    $('scenicPhotoFacts').textContent = [isUser(p) ? '用户实拍' : '景点图片', dims, size(knownSize(p))]
-      .filter(Boolean)
-      .join(' · ');
+    const dims = image.complete && image.naturalWidth ? image.naturalWidth + ' × ' + image.naturalHeight + ' px' : '';
+    $('scenicPhotoFacts').textContent = [dims, size(knownSize(p))].filter(Boolean).join(' · ');
+    detailDownload.disabled = downloading.has(src(p));
   }
   function downloadLabel(p) {
-    const known = size(knownSize(p));
-    return '下载 ' + (known || (facts.get(src(p))?.unavailable ? '· 大小未知' : '…'));
+    return size(knownSize(p)) || (facts.get(src(p))?.unavailable ? '大小未知' : '…');
   }
   function updateSize(p) {
     const cell = Array.from(grid.children).find((c) => c.dataset.key === key(p));
-    const text = cell?.querySelector('.gallery-download span');
-    if (text) text.textContent = downloadLabel(p);
-    if (selected === p) detailsFacts();
+    const dl = cell?.querySelector('.gallery-download');
+    if (dl) {
+      dl.querySelector('span').textContent = downloadLabel(p);
+      dl.disabled = downloading.has(src(p));
+    }
+    if (selected && key(selected) === key(p)) detailsFacts();
   }
   function pumpInfo() {
     while (infoActive < 3 && infoQueue.length) {
@@ -122,12 +125,12 @@ const ScenicGallery = (() => {
     infoQueue.push(p);
     pumpInfo();
   }
-  async function download(p, control) {
+  async function download(p) {
     const url = src(p),
       owner = session;
     if (downloading.has(url)) return;
     downloading.add(url);
-    control.disabled = true;
+    updateSize(p);
     try {
       const res = await fetch(url, { signal: AbortSignal.any([owner.life.signal, AbortSignal.timeout(30000)]) });
       if (!res.ok || !/^image\//i.test(res.headers.get('Content-Type') || '')) throw Error();
@@ -141,11 +144,14 @@ const ScenicGallery = (() => {
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     } catch {
-      if (session === owner) message.textContent = '下载失败，请重试';
+      if (session === owner) {
+        const status = dialog.open && selected === p ? $('scenicPhotoError') : message;
+        status.textContent = '下载失败，请重试';
+      }
     } finally {
       if (session === owner) {
         downloading.delete(url);
-        control.disabled = false;
+        updateSize(p);
       }
     }
   }
@@ -231,8 +237,10 @@ const ScenicGallery = (() => {
       )
     );
     if (isUser(p) && mode === 'included') cell.append(node('span', 'scenic-gallery-source', '用户实拍'));
-    const dl = button('', 'gallery-download', () => download(p, dl));
+    const dl = button('', 'gallery-download', () => download(p));
     dl.innerHTML = downIcon;
+    dl.title = '下载原图';
+    dl.setAttribute('aria-label', '下载原图，' + (caption(p) || '第' + (i + 1) + '张'));
     dl.append(node('span', '', downloadLabel(p)));
     dl.disabled = downloading.has(src(p));
     cell.append(dl);
@@ -293,16 +301,21 @@ const ScenicGallery = (() => {
       const data = await session.api(path() + '/user-photos?' + params, { signal: controller.signal });
       if (controller.signal.aborted) return;
       const ids = new Set(page.items.map((p) => p.id));
-      page.items.push(...data.items.filter((p) => !ids.has(p.id)));
+      for (const p of data.items) {
+        if (!ids.has(p.id)) page.items.push({ ...p, source: data.sources?.[p.track_id] });
+      }
       page.cursor = data.next_cursor || '';
       page.loaded = true;
       if (Number.isSafeInteger(data.candidate_count)) count = data.candidate_count;
+      if (Number.isSafeInteger(data.included_count)) includedCount = data.included_count;
+      if (mode === 'included' && !page.cursor) includedCount = page.items.length;
     } catch (e) {
       if (!controller.signal.aborted) page.error = '实拍加载失败';
     } finally {
       if (reading === controller) {
         reading = null;
         render();
+        if (dialog.open && selected) renderNavigation();
       }
     }
   }
@@ -320,12 +333,43 @@ const ScenicGallery = (() => {
     if (writing) return false;
     return !selected || !canWrite() || field.value === caption(selected) || window.confirm('放弃未保存的图片说明？');
   }
+  function renderSource(p) {
+    const user = isUser(p);
+    $('scenicPhotoSourceTag').hidden = $('scenicPhotoByline').hidden = !user;
+    $('scenicPhotoTrack').hidden = !user || !AdminAccess.can('tracks', false);
+    const avatar = $('scenicPhotoAvatar');
+    avatar.replaceChildren();
+    if (!user) return;
+    const source = p.source || {};
+    const name = source.user_name?.trim() || '未知用户';
+    $('scenicPhotoAuthor').textContent = $('scenicPhotoAuthor').title = name;
+    avatar.textContent = Array.from(name)[0];
+    if (source.avatar_url) {
+      const portrait = new Image();
+      portrait.alt = '';
+      portrait.onerror = () => portrait.remove();
+      portrait.src = source.avatar_url;
+      avatar.append(portrait);
+    }
+    const time = $('scenicPhotoDate');
+    time.textContent = AdminTime.date(source.start_time, '');
+    time.dateTime = source.start_time || '';
+    time.hidden = !time.textContent;
+  }
+  function renderNavigation() {
+    const all = photos(), page = pages[mode];
+    const index = all.findIndex((p) => key(p) === key(selected));
+    const total = mode === 'candidates' ? count : includedCount === null ? null : catalog.length + includedCount;
+    const hasMore = !!page.cursor || (!page.loaded && !!session.spot.id);
+    $('scenicPhotoIndex').textContent = (index >= 0 ? index + 1 : '…') + ' / ' + (hasMore ? (total ?? '…') : all.length);
+    $('prevScenicPhoto').disabled = index <= 0;
+    $('nextScenicPhoto').disabled = index >= all.length - 1 && (!hasMore || !!reading);
+    $('prevScenicPhoto').hidden = $('nextScenicPhoto').hidden = !hasMore && all.length === 1;
+  }
   function preview(p) {
     if (writing || !p || (dialog.open && !canDismiss())) return;
     selected = p;
-    const all = photos(),
-      index = all.findIndex((x) => key(x) === key(p)),
-      picking = mode === 'candidates';
+    const picking = mode === 'candidates';
     $('scenicPhotoError').textContent = $('scenicPhotoImageError').textContent = '';
     field.value = caption(p);
     field.readOnly = !canWrite();
@@ -333,21 +377,39 @@ const ScenicGallery = (() => {
     $('removeScenicPhoto').textContent = isUser(p) ? '下架' : '删除';
     $('saveScenicPhoto').textContent = picking ? '选入图库' : '保存';
     $('saveScenicPhoto').disabled = !picking;
-    $('scenicPhotoTrack').hidden = !isUser(p) || !AdminAccess.can('tracks', false);
-    $('scenicPhotoIndex').textContent = index + 1 + ' / ' + all.length;
-    $('prevScenicPhoto').disabled = index <= 0;
-    $('nextScenicPhoto').disabled = index >= all.length - 1;
+    renderSource(p);
+    renderNavigation();
+    image.parentElement.style.removeProperty('--photo-aspect');
     image.src = src(p);
     image.alt = caption(p) || '景点照片';
     detailsFacts();
     if (!dialog.open) dialog.showModal();
   }
-  function navigate(delta) {
-    if (!selected) return;
-    const all = photos();
-    preview(all[all.findIndex((p) => key(p) === key(selected)) + delta]);
+  async function navigate(delta) {
+    if (!selected || writing) return;
+    let all = photos();
+    const current = selected, page = pages[mode];
+    const index = all.findIndex((p) => key(p) === key(current));
+    if (delta > 0 && (index < 0 || index === all.length - 1) && (page.cursor || (!page.loaded && session.spot.id))) {
+      if (reading) return;
+      $('nextScenicPhoto').disabled = true;
+      await load();
+      if (!dialog.open || selected !== current || pages[mode] !== page) return;
+      if (page.error) {
+        $('scenicPhotoError').textContent = '下一张加载失败，请重试';
+        return;
+      }
+      all = photos();
+    }
+    const position = all.findIndex((p) => key(p) === key(current));
+    if (position >= 0) preview(all[position + delta]);
   }
-  image.onload = detailsFacts;
+  detailDownload.innerHTML = downIcon;
+  detailDownload.onclick = () => { if (selected) download(selected); };
+  image.onload = () => {
+    if (image.naturalHeight) image.parentElement.style.setProperty('--photo-aspect', image.naturalWidth / image.naturalHeight);
+    detailsFacts();
+  };
   image.onerror = () => {
     if (dialog.open) $('scenicPhotoImageError').textContent = '图片加载失败';
   };
@@ -467,6 +529,7 @@ const ScenicGallery = (() => {
           pages[mode].items = pages[mode].items.filter((v) => v.id !== p.id);
           destination.items = [updated, ...destination.items.filter((v) => v.id !== p.id)];
           if (count !== null) count = Math.max(0, count + (remove ? 1 : -1));
+          if (includedCount !== null) includedCount = Math.max(0, includedCount + (remove ? -1 : 1));
         } else pages.included.items = pages.included.items.map((v) => (v.id === p.id ? updated : v));
       } else {
         const next = remove
@@ -569,7 +632,7 @@ const ScenicGallery = (() => {
       catalog = spot.photos || [];
       order = spot.gallery_order || [];
       pages = { included: newPage(), candidates: newPage() };
-      count = null;
+      count = includedCount = null;
       change('included');
     },
     get busy() {

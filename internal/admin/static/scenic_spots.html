@@ -114,13 +114,39 @@
     #scenicGalleryMore,.gallery-recovery { margin-top:8px; }
     #scenicPhotoDetail { width:min(640px,calc(100vw - 24px)); overflow:auto; }
     #scenicPhotoDetail header h3 { margin:0; font-size:16px; }
-    #scenicPhotoDetail .photo-stage { height:min(45dvh,380px); }
+    .gallery-detail-heading { display:flex; align-items:baseline; gap:9px; }
+    #scenicPhotoIndex { color:var(--admin-secondary-color); font-size:13px; font-variant-numeric:tabular-nums; }
+    #scenicPhotoDetail .photo-stage { height:min(45dvh,380px); container-type:size; }
+    .gallery-image-controls { position:absolute; inset-block:0; left:50%; transform:translateX(-50%); width:100%; max-width:max(120px,calc(100cqh * var(--photo-aspect,100))); pointer-events:none; }
+    .gallery-step { position:absolute; top:50%; transform:translateY(-50%); width:48px; height:48px; display:grid; place-items:center; padding:0; border:1px solid rgb(255 255 255 / 26%); border-radius:50%; color:#fff; background:rgb(15 20 24 / 56%); cursor:pointer; pointer-events:auto; }
+    .gallery-step svg { width:24px; height:24px; }
+    #prevScenicPhoto { left:12px; }
+    #nextScenicPhoto { right:12px; }
+    .gallery-step:hover:enabled { background:rgb(15 20 24 / 80%); }
+    .gallery-step:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+    .gallery-step:disabled { opacity:.35; cursor:default; }
     .gallery-detail-info { padding:12px 16px; }
-    .gallery-detail-meta { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin:0 0 8px; font-size:12px; color:var(--admin-secondary-color); }
-    .gallery-detail-info label { display:grid; gap:4px; font-weight:600; }
-    .gallery-detail-info textarea { resize:vertical; font-weight:400; }
+    .gallery-detail-meta { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:6px 12px; margin-bottom:8px; font-size:12px; color:var(--admin-secondary-color); }
+    .gallery-file-info,.gallery-byline { display:flex; align-items:center; gap:6px; min-width:0; }
+    .gallery-file-info { flex-wrap:wrap; }
+    .gallery-source-tag { padding:2px 7px; border-radius:999px; color:var(--admin-primary); background:var(--admin-primary-lt); font-weight:600; white-space:nowrap; }
+    #scenicPhotoFacts,.gallery-byline time { white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .gallery-detail-download { display:grid; place-items:center; width:30px; height:30px; padding:0; border:0; border-radius:6px; color:var(--admin-body-color); background:transparent; }
+    .gallery-detail-download:hover { background:var(--admin-bg-surface-secondary); }
+    .gallery-detail-download svg { width:17px; height:17px; }
+    .gallery-byline { justify-content:flex-end; }
+    .gallery-avatar { flex:none; position:relative; display:grid; place-items:center; width:24px; height:24px; overflow:hidden; border-radius:50%; background:var(--admin-bg-surface-secondary); }
+    .gallery-avatar img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+    #scenicPhotoAuthor { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--admin-body-color); }
+    #scenicPhotoTrack { flex:none; margin-inline-start:3px; }
+    .gallery-detail-info textarea { width:100%; resize:vertical; }
     #scenicPhotoDetail footer { border-top:1px solid var(--admin-border-color); flex-wrap:wrap; }
     .gallery-detail-controls { margin-inline-start:auto; }
+    @media(max-width:600px){
+      .gallery-detail-meta { grid-template-columns:minmax(0,1fr); }
+      .gallery-byline { justify-content:flex-start; }
+      #scenicPhotoTrack { margin-inline-start:auto; }
+    }
     @media(max-width:600px){.scenic-gallery-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
     @media(max-width:420px){.scenic-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
     .scenic-provider-hint:empty { display:none; }
@@ -232,15 +258,27 @@
   </div><div class="scenic-detail-footer"><div><button id="deleteSpotBtn" type="button" data-admin-write="scenic_spots" class="btn btn-outline-danger" hidden>归档景点</button></div><button id="saveBtn" data-admin-write="scenic_spots" class="btn btn-primary" disabled>保存景点资料</button></div>
   </dialog>
   <dialog id="scenicPhotoDetail" class="photo-viewer" data-no-preview aria-labelledby="scenicPhotoTitle">
-    <header><h3 id="scenicPhotoTitle">图片详情</h3><button type="button" class="btn-close" id="closeScenicPhoto" aria-label="关闭"></button></header>
-    <div class="photo-stage"><img id="scenicPhotoImage" alt="景点照片"><span id="scenicPhotoImageError" role="status"></span></div>
+    <header><div class="gallery-detail-heading"><h3 id="scenicPhotoTitle">图片详情</h3><span id="scenicPhotoIndex" aria-live="polite"></span></div><button type="button" class="btn-close" id="closeScenicPhoto" aria-label="关闭"></button></header>
+    <div class="photo-stage">
+      <img id="scenicPhotoImage" alt="景点照片"><span id="scenicPhotoImageError" role="status"></span>
+      <div class="gallery-image-controls">
+        <button type="button" class="gallery-step" id="prevScenicPhoto" aria-label="上一张"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
+        <button type="button" class="gallery-step" id="nextScenicPhoto" aria-label="下一张"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button>
+      </div>
+    </div>
     <div class="gallery-detail-info">
-      <div class="gallery-detail-meta"><span id="scenicPhotoFacts"></span><button type="button" class="scenic-description-link" id="scenicPhotoTrack" hidden>来源轨迹</button></div>
-      <label>图片说明<textarea id="scenicPhotoCaption" class="form-control" rows="2" maxlength="255" placeholder="添加图片说明"></textarea></label>
+      <div class="gallery-detail-meta">
+        <div class="gallery-file-info"><span id="scenicPhotoSourceTag" class="gallery-source-tag" hidden>用户实拍</span><span id="scenicPhotoFacts"></span><button type="button" class="gallery-detail-download" id="downloadScenicPhoto" aria-label="下载原图" title="下载原图"></button></div>
+        <div class="gallery-byline" id="scenicPhotoByline" hidden>
+          <span class="gallery-avatar" id="scenicPhotoAvatar" aria-hidden="true"></span><span id="scenicPhotoAuthor"></span><time id="scenicPhotoDate" title="轨迹运动日期（北京时间）"></time>
+          <button type="button" class="scenic-description-link" id="scenicPhotoTrack" hidden>来源轨迹</button>
+        </div>
+      </div>
+      <textarea id="scenicPhotoCaption" class="form-control" rows="2" maxlength="255" aria-label="图片说明" placeholder="添加图片说明"></textarea>
       <p id="scenicPhotoError" class="photo-message" role="status"></p>
     </div>
-    <footer><div class="photo-navigation"><button type="button" id="prevScenicPhoto" aria-label="上一张">‹</button><span id="scenicPhotoIndex"></span><button type="button" id="nextScenicPhoto" aria-label="下一张">›</button></div>
-      <div class="gallery-detail-controls" data-admin-write="scenic_spots"><button type="button" class="btn btn-outline-danger" id="removeScenicPhoto">删除</button><button type="button" class="btn btn-primary" id="saveScenicPhoto">保存</button></div>
+    <footer data-admin-write="scenic_spots">
+      <div class="gallery-detail-controls"><button type="button" class="btn btn-outline-danger" id="removeScenicPhoto">删除</button><button type="button" class="btn btn-primary" id="saveScenicPhoto">保存</button></div>
     </footer>
   </dialog>
   <dialog id="discardScenicDialog" class="scenic-discard" aria-labelledby="discardScenicTitle">

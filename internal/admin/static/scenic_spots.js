@@ -791,7 +791,11 @@
   $('newProvinceSelect').addEventListener('change',()=>{const code=$('newProvinceSelect').value;populateCityOptions(code);const province=(state.regions||[]).find(item=>item.code===code);updateCurrentCity(province);focusRegion(code);});$('newCitySelect').addEventListener('change',()=>{const region=selectedRegion();updateCurrentCity(region);focusRegion(region&&region.code);});$('useClickedLocationBtn').addEventListener('click',useClickedMapLocation);$('applyPoiDraftBtn').addEventListener('click',applyPOIDraft);
   $('newBtn').addEventListener('click',()=>{if(state.saving||!canLeavePhotos())return;detailLoadVersion++;if(detailController)detailController.abort();state.newSpot=true;fillForm({status:'active',manual_edited:true});});$('closeDetailBtn').addEventListener('click',closeDetail);$('detailModal').addEventListener('click',event=>{if(event.target===$('detailModal'))closeDetail();});
   $('deleteSpotBtn').addEventListener('click',deleteSpot);
-  $('detailModal').addEventListener('cancel', event => { event.preventDefault(); closeDetail(); });
+  $('detailModal').addEventListener('cancel', event => {
+    if (event.target !== event.currentTarget) return;
+    event.preventDefault();
+    closeDetail();
+  });
   $('detailModal').addEventListener('close', () => {
     if (state.saving || $('detailModal').open) return;
     // A native close event can arrive after a click has started loading the next row.

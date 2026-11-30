@@ -378,6 +378,7 @@ type ScenicPhotoPage struct {
 	Items          []ScenicPhotoItem `json:"items"`
 	Next           string            `json:"next_cursor,omitempty"`
 	CandidateCount *int64            `json:"candidate_count,omitempty"`
+	IncludedCount  *int64            `json:"included_count,omitempty"`
 }
 
 func (s *TrackPhotoService) Scenic(ctx context.Context, id, after string, admin bool, viewer int64) (ScenicPhotoPage, error) {
@@ -396,6 +397,13 @@ func (s *TrackPhotoService) AdminScenicSelection(ctx context.Context, id, after 
 		var count int64
 		count, err = s.store.CountPhotos(ctx, repository.PhotoFilter{Spot: id, Status: "approved", Included: &pending})
 		page.CandidateCount = &count
+		if err == nil && included && page.Next != "" {
+			total, countErr := s.store.CountPhotos(ctx, repository.PhotoFilter{Spot: id, Status: "approved", Included: &included})
+			if countErr != nil {
+				return page, countErr
+			}
+			page.IncludedCount = &total
+		}
 	}
 	return page, err
 }

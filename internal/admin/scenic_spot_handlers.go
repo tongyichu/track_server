@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -547,24 +548,7 @@ func (h *Handler) ListScenicSpotTracks(ctx context.Context, c *app.RequestContex
 		}
 	}
 	h.decorateAdminTrackAssetURLs(ctx, items)
-	userIDs := make([]int64, 0, len(items))
-	seenUsers := make(map[int64]struct{}, len(items))
-	for _, item := range items {
-		if item == nil || item.UserID <= 0 {
-			continue
-		}
-		if _, ok := seenUsers[item.UserID]; ok {
-			continue
-		}
-		seenUsers[item.UserID] = struct{}{}
-		userIDs = append(userIDs, item.UserID)
-	}
-	users := map[int64]*models.User{}
-	if h.userRepo != nil && len(userIDs) > 0 {
-		if found, findErr := h.userRepo.FindByIDs(ctx, userIDs); findErr == nil && found != nil {
-			users = found
-		}
-	}
+	users := h.scenicTrackAuthors(ctx, tracks)
 	listItems := make([]utils.H, 0, len(items))
 	for _, item := range items {
 		if item == nil {
@@ -576,9 +560,6 @@ func (h *Handler) ListScenicSpotTracks(ctx context.Context, c *app.RequestContex
 			if strings.TrimSpace(user.Nickname) != "" {
 				userName = user.Nickname
 			}
-			if h.userSvc != nil {
-				h.userSvc.DecorateAvatar(ctx, user)
-			}
 			avatarURL = rewriteAdminStaticURL(user.AvatarURL)
 		}
 		listItems = append(listItems, utils.H{"track_id": item.ID, "id": item.ID, "user_name": userName, "avatar_url": avatarURL, "title": item.Title, "preview_images": item.PreviewImages, "track_type": item.TrackType, "city_code": item.CityCode, "status": item.Status})
@@ -589,6 +570,32 @@ func (h *Handler) ListScenicSpotTracks(ctx context.Context, c *app.RequestContex
 	}
 	c.JSON(http.StatusOK, utils.H{"code": 0, "data": utils.H{"items": listItems, "total": total, "next_cursor": next, "has_more": len(links) == parseAdminListLimit(string(c.Query("limit")))}})
 }
+
+func (h *Handler) scenicTrackAuthors(ctx context.Context, tracks map[string]*models.Track) map[int64]*models.User {
+	ids := make([]int64, 0, len(tracks))
+	for _, track := range tracks {
+		if track != nil && track.UserID > 0 {
+			ids = append(ids, track.UserID)
+		}
+	}
+	if len(ids) == 0 || h.userRepo == nil {
+		return nil
+	}
+	slices.Sort(ids)
+	users, err := h.userRepo.FindByIDs(ctx, slices.Compact(ids))
+	if err != nil {
+		return nil
+	}
+	authors := make([]*models.User, 0, len(users))
+	for _, user := range users {
+		authors = append(authors, user)
+	}
+	avatarCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	h.decorateAdminUserAvatars(avatarCtx, authors)
+	return users
+}
+
 func (h *Handler) AssignScenicSpotTrack(ctx context.Context, c *app.RequestContext) {
 	if !h.scenicSpotServiceReady(c) {
 		return

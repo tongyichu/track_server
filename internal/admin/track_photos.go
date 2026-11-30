@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
+	"time"
 
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/common/utils"
@@ -69,6 +71,13 @@ func (h *Handler) photoReview(ctx context.Context, c *app.RequestContext) {
 	}
 	adminPhotoResponse(c, true, h.photos.Review(ctx, c.Param("id"), in))
 }
+
+type scenicPhotoSource struct {
+	UserName  string     `json:"user_name,omitempty"`
+	AvatarURL string     `json:"avatar_url,omitempty"`
+	StartTime *time.Time `json:"start_time,omitempty"`
+}
+
 func (h *Handler) scenicUserPhotos(ctx context.Context, c *app.RequestContext) {
 	id, after := c.Param("spot_id"), string(c.Query("cursor"))
 	var v service.ScenicPhotoPage
@@ -76,6 +85,14 @@ func (h *Handler) scenicUserPhotos(ctx context.Context, c *app.RequestContext) {
 	switch selection := string(c.Query("selection")); selection {
 	case "included", "candidates":
 		v, err = h.photos.AdminScenicSelection(ctx, id, after, selection == "included")
+		if err == nil && len(v.Items) > 0 {
+			sources, err := h.scenicPhotoSources(ctx, v.Items)
+			adminPhotoResponse(c, struct {
+				service.ScenicPhotoPage
+				Sources map[string]scenicPhotoSource `json:"sources"`
+			}{v, sources}, err)
+			return
+		}
 	case "":
 		v, err = h.photos.Scenic(ctx, id, after, string(c.Query("included")) != "1", 0)
 	default:
@@ -84,6 +101,36 @@ func (h *Handler) scenicUserPhotos(ctx context.Context, c *app.RequestContext) {
 	}
 	adminPhotoResponse(c, v, err)
 }
+
+func (h *Handler) scenicPhotoSources(ctx context.Context, items []service.ScenicPhotoItem) (map[string]scenicPhotoSource, error) {
+	ids := make([]string, 0, len(items))
+	for _, item := range items {
+		ids = append(ids, item.TrackID)
+	}
+	slices.Sort(ids)
+	tracks, err := h.trackRepo.FindByIDs(ctx, slices.Compact(ids))
+	if err != nil {
+		return nil, err
+	}
+	authors := h.scenicTrackAuthors(ctx, tracks)
+	sources := make(map[string]scenicPhotoSource, len(tracks))
+	for id, track := range tracks {
+		if track == nil {
+			continue
+		}
+		var source scenicPhotoSource
+		if !track.StartTime.IsZero() {
+			source.StartTime = &track.StartTime
+		}
+		if author := authors[track.UserID]; author != nil {
+			source.UserName = author.Nickname
+			source.AvatarURL = rewriteAdminStaticURL(author.AvatarURL)
+		}
+		sources[id] = source
+	}
+	return sources, nil
+}
+
 func (h *Handler) scenicPhotoDecision(ctx context.Context, c *app.RequestContext) {
 	var in service.PhotoDecision
 	raw, err := c.Body()

@@ -118,7 +118,7 @@
 | GET | `/admin/api/track-photos` | 内容审核查看 | 按状态分页，每页五条轨迹 |
 | GET | `/admin/api/track-photos/:id/image` | 内容审核查看 | 受保护 JPEG |
 | POST | `/admin/api/track-photos/:id/review` | 内容审核操作 | 按照片版本通过、驳回或撤销通过 |
-| GET | `/admin/api/scenic-spots/:spot_id/user-photos` | 景点查看 | 默认返回已通过实拍及收录状态。selection=included 只取已收录，selection=candidates 只取待选，均按筛选结果分页。首屏返回 candidate_count（整个景点的待选总数），照片提供 size_bytes。原 included=1 继续用于已公开景点的收录列表 |
+| GET | `/admin/api/scenic-spots/:spot_id/user-photos` | 景点查看 | 默认返回已通过实拍及收录状态。selection=included 只取已收录，selection=candidates 只取待选，均按筛选结果分页。首屏返回 candidate_count，已收录实拍需要分页时首屏另含 included_count。照片提供 size_bytes，非空筛选页的 sources 按 track_id 提供昵称、头像与运动开始时刻。原 included=1 继续用于已公开景点的收录列表 |
 | GET | `/admin/api/scenic-spots/:spot_id/user-photos/:id/image` | 景点查看 | 验证景点关联与公开状态后读取图片 |
 | POST | `/admin/api/scenic-spots/:spot_id/user-photos/:id` | 景点操作 | 按照片版本收录或下架，收录或更新展示说明可带 gallery_caption（最多255字，可清空） |
 | GET | `/admin/api/track-submissions` | 鉴权 | 按状态、难度、风险、运动类型、用户和待审时长筛选，支持最早优先及时间/编号游标翻页 |
