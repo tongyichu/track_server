@@ -643,6 +643,7 @@
 
   function closeDetail() {
     const modal = $('detailModal'), discard = $('discardScenicDialog');
+    if (ScenicGallery.dismissDrawer()) return;
     if (!modal.open || discard.open || state.saving || !canLeavePhotos()) return;
     if (hasUnsavedForm() || (state.newSpot && ScenicGallery.pending)) {
       discard.returnValue = '';

@@ -164,20 +164,11 @@
     #detailModal .scenic-detail-footer > :first-child { margin-inline-end:auto; }
     .scenic-discard { width:min(360px,calc(100vw - 32px)); padding:16px; border:1px solid var(--admin-border-color); border-radius:12px; color:var(--admin-body-color); background:var(--admin-bg-surface); }
     .scenic-discard::backdrop { background:#18243366; }
-    .scenic-spots-page { --scenic-drawer-width:clamp(304px,27vw,376px); --scenic-paired-main:min(960px,calc(100vw - var(--scenic-drawer-width) - 40px)); }
-    #scenicCandidateDrawer { box-sizing:border-box; width:var(--scenic-drawer-width); height:min(860px,calc(100dvh - 32px)); max-width:none; max-height:none; padding:0; margin:auto 0; left:max(16px,calc((100vw - var(--scenic-paired-main) - var(--scenic-drawer-width) - 8px) / 2)); overflow:hidden; border:1px solid var(--admin-border-color); border-radius:12px; color:var(--admin-body-color); background:var(--admin-bg-surface); box-shadow:0 10px 32px #18243326; }
+    .candidate-layer { position:absolute; inset:0; z-index:21; overflow:hidden; background:rgb(15 23 42 / 22%); }
+    #scenicCandidateDrawer { position:absolute; inset:0 auto 0 0; box-sizing:border-box; width:min(368px,calc(100% - 36px)); height:100%; max-width:none; max-height:none; margin:0; padding:0; overflow:hidden; border:0; border-right:1px solid var(--admin-border-color); color:var(--admin-body-color); background:var(--admin-bg-surface); box-shadow:4px 0 18px rgb(15 23 42 / 12%); }
     #scenicCandidateDrawer[open] { display:flex; flex-direction:column; animation:scenic-drawer-in .18s ease-out; }
-    #scenicCandidateDrawer::backdrop { background:transparent; }
-    @keyframes scenic-drawer-in { from { opacity:0; transform:translateX(18px); } }
+    @keyframes scenic-drawer-in { from { transform:translateX(-100%); } }
     @media(prefers-reduced-motion:reduce){#scenicCandidateDrawer[open]{animation:none}}
-    @media(min-width:950px){
-      body:has(#scenicCandidateDrawer[open]) #detailModal { width:var(--scenic-paired-main); left:calc(var(--scenic-drawer-width) + 8px); height:min(860px,calc(100dvh - 32px)); }
-    }
-    @media(max-width:949px){
-      #scenicCandidateDrawer { left:8px; width:min(368px,calc(100vw - 32px)); height:calc(100dvh - 24px); }
-      #scenicCandidateDrawer::backdrop { background:rgb(15 23 42 / 30%); }
-      @keyframes scenic-drawer-in { from { opacity:0; transform:translateX(-24px); } }
-    }
     .candidate-head,.candidate-tools,.candidate-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
     .candidate-head,.candidate-footer { padding:12px 14px; flex:none; }
     .candidate-head { border-bottom:1px solid var(--admin-border-color); }
@@ -284,7 +275,7 @@
       <div class="scenic-gallery-head">
         <h3 id="scenicGalleryTitle">景点图库</h3>
         <div class="scenic-gallery-actions">
-          <button type="button" class="btn btn-sm btn-outline-secondary" id="chooseScenicPhotos" aria-haspopup="dialog" aria-controls="scenicCandidateDrawer" hidden>选用实拍</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="chooseScenicPhotos" aria-haspopup="dialog" aria-controls="scenicCandidateDrawer" aria-expanded="false" hidden>选用实拍</button>
         </div>
       </div>
       <div id="scenicGalleryBrowse">
@@ -300,16 +291,18 @@
     </section>
     <div id="deleteSpotError" class="alert alert-danger mt-3" role="alert" hidden></div>
   </div><div class="scenic-detail-footer"><div><button id="deleteSpotBtn" type="button" data-admin-write="scenic_spots" class="btn btn-outline-danger" hidden>归档景点</button></div><button id="saveBtn" data-admin-write="scenic_spots" class="btn btn-primary" disabled>保存景点资料</button></div>
-  </dialog>
-  <dialog id="scenicCandidateDrawer" aria-labelledby="scenicCandidateTitle">
-    <header class="candidate-head"><h3 id="scenicCandidateTitle">待选实拍<span id="scenicCandidateTotal"></span></h3><button type="button" id="closeScenicDrawer" class="btn-close" aria-label="关闭待选实拍" autofocus></button></header>
-    <div class="candidate-scroll">
-      <div class="candidate-tools" data-admin-write="scenic_spots"><label><input type="checkbox" id="selectCandidatePage">全选已显示</label></div>
-      <div id="scenicCandidateGrid"></div>
-      <p class="photo-message" id="scenicCandidateMessage" role="status"></p>
-      <button type="button" class="btn btn-sm btn-outline-secondary" id="scenicCandidateMore" hidden>加载更多</button>
+    <div class="candidate-layer" id="scenicCandidateLayer" hidden>
+      <dialog id="scenicCandidateDrawer" closedby="closerequest" aria-modal="true" aria-labelledby="scenicCandidateTitle">
+        <header class="candidate-head"><h3 id="scenicCandidateTitle">待选实拍<span id="scenicCandidateTotal"></span></h3><button type="button" id="closeScenicDrawer" class="btn-close" aria-label="关闭待选实拍" autofocus></button></header>
+        <div class="candidate-scroll">
+          <div class="candidate-tools" data-admin-write="scenic_spots"><label><input type="checkbox" id="selectCandidatePage">全选已显示</label></div>
+          <div id="scenicCandidateGrid"></div>
+          <p class="photo-message" id="scenicCandidateMessage" role="status"></p>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="scenicCandidateMore" hidden>加载更多</button>
+        </div>
+        <footer class="candidate-footer" data-admin-write="scenic_spots"><span id="scenicSelectionCount" aria-live="polite"></span><button type="button" class="btn btn-primary" id="publishScenicPhotos" disabled>批量上架</button></footer>
+      </dialog>
     </div>
-    <footer class="candidate-footer" data-admin-write="scenic_spots"><span id="scenicSelectionCount" aria-live="polite"></span><button type="button" class="btn btn-primary" id="publishScenicPhotos" disabled>批量上架</button></footer>
   </dialog>
   <dialog id="scenicPhotoDetail" class="photo-viewer" data-no-preview aria-labelledby="scenicPhotoTitle">
     <header><div class="gallery-detail-heading"><h3 id="scenicPhotoTitle">图片详情</h3><span id="scenicPhotoIndex" aria-live="polite"></span></div><button type="button" class="btn-close" id="closeScenicPhoto" aria-label="关闭"></button></header>

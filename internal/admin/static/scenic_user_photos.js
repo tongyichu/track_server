@@ -7,6 +7,7 @@ const ScenicGallery = (() => {
   const choose = $('chooseScenicPhotos'),
     files = $('scenicGalleryFiles');
   const drawer = $('scenicCandidateDrawer'),
+    drawerLayer = $('scenicCandidateLayer'),
     candidateGrid = $('scenicCandidateGrid'),
     selectPage = $('selectCandidatePage'),
     publish = $('publishScenicPhotos'),
@@ -655,25 +656,49 @@ const ScenicGallery = (() => {
     render();
     session.changed();
   };
+  function setDrawerOpen(open) {
+    $('detailPanel').inert = open;
+    $('detailModal').querySelector('.scenic-detail-footer').inert = open;
+    choose.setAttribute('aria-expanded', String(open));
+    if (open) {
+      drawerLayer.hidden = false;
+      drawer.show();
+    } else {
+      drawer.close();
+      drawerLayer.hidden = true;
+    }
+  }
   choose.onclick = () => {
-    if (!session?.spot.id || writing || uploads.length || drawer.open) return;
+    if (!session?.spot.id || session.formBusy() || writing || uploads.length || drawer.open) return;
     pages.candidates = newPage();
     chosen.clear();
-    drawer.showModal();
+    setDrawerOpen(true);
     drawer.querySelector('.candidate-scroll').scrollTop = 0;
     change('candidates');
   };
   function leaveDrawer(feedback = '') {
-    if (writing || !drawer.open) return;
-    drawer.close();
+    if (!drawer.open) return false;
+    if (writing) return true;
+    setDrawerOpen(false);
     chosen.clear();
     candidateGrid.replaceChildren();
     change('included', feedback);
+    choose.focus({ preventScroll: true });
+    return true;
   }
   $('closeScenicDrawer').onclick = () => leaveDrawer();
+  drawerLayer.onclick = event => {
+    if (event.target === drawerLayer) leaveDrawer();
+  };
   drawer.addEventListener('cancel', event => {
     event.preventDefault();
     leaveDrawer();
+  });
+  drawer.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !event.defaultPrevented) {
+      event.preventDefault();
+      leaveDrawer();
+    }
   });
   selectPage.onchange = () => {
     if (!canWrite() || selectionLocked()) return;
@@ -763,7 +788,7 @@ const ScenicGallery = (() => {
     session?.life.abort();
     reading = writing = null;
     if (dialog.open) dialog.close();
-    if (drawer.open) drawer.close();
+    if (drawer.open) setDrawerOpen(false);
     chosen.clear();
     candidateGrid.replaceChildren();
     dialog.querySelector('footer').inert = false;
@@ -781,6 +806,7 @@ const ScenicGallery = (() => {
   }
   return {
     close,
+    dismissDrawer: leaveDrawer,
     open(spot, controls) {
       close();
       session = { ...controls, spot, life: new AbortController() };
