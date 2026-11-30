@@ -116,8 +116,17 @@
     #scenicPhotoDetail header h3 { margin:0; font-size:16px; }
     .gallery-detail-heading { display:flex; align-items:baseline; gap:9px; }
     #scenicPhotoIndex { color:var(--admin-secondary-color); font-size:13px; font-variant-numeric:tabular-nums; }
-    #scenicPhotoDetail .photo-stage { height:min(45dvh,380px); container-type:size; }
-    .gallery-image-controls { position:absolute; inset-block:0; left:50%; transform:translateX(-50%); width:100%; max-width:max(120px,calc(100cqh * var(--photo-aspect,100))); pointer-events:none; }
+    #scenicPhotoDetail .photo-stage { height:min(45dvh,380px); overflow:hidden; }
+    #scenicZoomSurface { position:absolute; inset:0; overflow:hidden; touch-action:none; user-select:none; cursor:zoom-in; }
+    #scenicZoomSurface[data-enlarged] { cursor:grab; }
+    #scenicZoomSurface[data-enlarged]:active { cursor:grabbing; }
+    #scenicPhotoImage { display:block; pointer-events:none; }
+    .gallery-image-controls { position:absolute; inset:0; pointer-events:none; }
+    .gallery-zoom { position:absolute; left:50%; bottom:10px; transform:translateX(-50%); display:flex; align-items:center; padding:2px; border-radius:999px; color:#fff; background:rgb(15 20 24 / 72%); }
+    .gallery-zoom button { min-width:32px; height:30px; border:0; border-radius:999px; padding:0 5px; font-family:inherit; font-weight:600; font-size:17px; line-height:1; background:none; color:inherit; }
+    .gallery-zoom button:hover:enabled { background:rgb(255 255 255 / 18%); }
+    .gallery-zoom button:disabled { opacity:.45; }
+    #scenicZoomReset { min-width:46px; font-size:12px; font-variant-numeric:tabular-nums; }
     .gallery-step { position:absolute; top:50%; transform:translateY(-50%); width:48px; height:48px; display:grid; place-items:center; padding:0; border:1px solid rgb(255 255 255 / 26%); border-radius:50%; color:#fff; background:rgb(15 20 24 / 56%); cursor:pointer; pointer-events:auto; }
     .gallery-step svg { width:24px; height:24px; }
     #prevScenicPhoto { left:12px; }
@@ -140,6 +149,8 @@
     #scenicPhotoAuthor { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--admin-body-color); }
     #scenicPhotoTrack { flex:none; margin-inline-start:3px; }
     .gallery-detail-info textarea { width:100%; resize:vertical; }
+    #scenicUserCaption { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+    #scenicUserCaption[data-empty] { color:var(--admin-secondary-color); }
     #scenicPhotoDetail footer { border-top:1px solid var(--admin-border-color); flex-wrap:wrap; }
     .gallery-detail-controls { margin-inline-start:auto; }
     @media(max-width:600px){
@@ -153,6 +164,40 @@
     #detailModal .scenic-detail-footer > :first-child { margin-inline-end:auto; }
     .scenic-discard { width:min(360px,calc(100vw - 32px)); padding:16px; border:1px solid var(--admin-border-color); border-radius:12px; color:var(--admin-body-color); background:var(--admin-bg-surface); }
     .scenic-discard::backdrop { background:#18243366; }
+    .scenic-spots-page { --scenic-drawer-width:clamp(304px,27vw,376px); --scenic-paired-main:min(960px,calc(100vw - var(--scenic-drawer-width) - 40px)); }
+    #scenicCandidateDrawer { box-sizing:border-box; width:var(--scenic-drawer-width); height:min(860px,calc(100dvh - 32px)); max-width:none; max-height:none; padding:0; margin:auto 0; left:max(16px,calc((100vw - var(--scenic-paired-main) - var(--scenic-drawer-width) - 8px) / 2)); overflow:hidden; border:1px solid var(--admin-border-color); border-radius:12px; color:var(--admin-body-color); background:var(--admin-bg-surface); box-shadow:0 10px 32px #18243326; }
+    #scenicCandidateDrawer[open] { display:flex; flex-direction:column; animation:scenic-drawer-in .18s ease-out; }
+    #scenicCandidateDrawer::backdrop { background:transparent; }
+    @keyframes scenic-drawer-in { from { opacity:0; transform:translateX(18px); } }
+    @media(prefers-reduced-motion:reduce){#scenicCandidateDrawer[open]{animation:none}}
+    @media(min-width:950px){
+      body:has(#scenicCandidateDrawer[open]) #detailModal { width:var(--scenic-paired-main); left:calc(var(--scenic-drawer-width) + 8px); height:min(860px,calc(100dvh - 32px)); }
+    }
+    @media(max-width:949px){
+      #scenicCandidateDrawer { left:8px; width:min(368px,calc(100vw - 32px)); height:calc(100dvh - 24px); }
+      #scenicCandidateDrawer::backdrop { background:rgb(15 23 42 / 30%); }
+      @keyframes scenic-drawer-in { from { opacity:0; transform:translateX(-24px); } }
+    }
+    .candidate-head,.candidate-tools,.candidate-footer { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    .candidate-head,.candidate-footer { padding:12px 14px; flex:none; }
+    .candidate-head { border-bottom:1px solid var(--admin-border-color); }
+    .candidate-head h3 { margin:0; font-size:16px; }
+    #scenicCandidateTotal { margin-left:6px; color:var(--admin-secondary-color); font-size:13px; font-weight:400; }
+    .candidate-scroll { overflow:auto; overscroll-behavior:contain; flex:1; min-height:0; padding:12px; }
+    .candidate-tools { margin-bottom:10px; font-size:13px; }
+    .candidate-tools label { display:inline-flex; align-items:center; gap:6px; cursor:pointer; }
+    #scenicCandidateGrid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+    #scenicCandidateGrid .gallery-cell[data-checked] { outline:3px solid var(--admin-primary); outline-offset:-3px; }
+    #scenicCandidateGrid .gallery-cell[data-checked] .photo-thumb { padding:3px; background:var(--admin-primary); }
+    .candidate-check,.candidate-preview { position:absolute; display:grid; place-items:center; top:5px; width:30px; height:30px; border-radius:7px; background:rgb(16 22 19 / 72%); color:white; cursor:pointer; }
+    .candidate-check { left:5px; }
+    .candidate-check input,.candidate-tools input { margin:0; width:17px; height:17px; accent-color:var(--admin-primary); }
+    .candidate-preview { right:5px; border:0; padding:0; }
+    .candidate-preview svg { width:16px; height:16px; }
+    .candidate-footer { border-top:1px solid var(--admin-border-color); }
+    #scenicSelectionCount { color:var(--admin-secondary-color); font-size:13px; }
+    #scenicCandidateMore { margin-top:10px; }
+    #scenicCandidateDrawer [hidden] { display:none!important; }
   </style>
   <link rel="stylesheet" href="/admin/static/admin_stats.css" />
   <link rel="stylesheet" href="/admin/static/workout_photos.css" />
@@ -239,8 +284,7 @@
       <div class="scenic-gallery-head">
         <h3 id="scenicGalleryTitle">景点图库</h3>
         <div class="scenic-gallery-actions">
-          <button type="button" class="btn btn-sm btn-outline-secondary" id="chooseScenicPhotos" hidden>选用实拍</button>
-          <button type="button" class="btn btn-sm btn-outline-secondary" id="backToScenicGallery" hidden>返回图库</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="chooseScenicPhotos" aria-haspopup="dialog" aria-controls="scenicCandidateDrawer" hidden>选用实拍</button>
         </div>
       </div>
       <div id="scenicGalleryBrowse">
@@ -257,14 +301,25 @@
     <div id="deleteSpotError" class="alert alert-danger mt-3" role="alert" hidden></div>
   </div><div class="scenic-detail-footer"><div><button id="deleteSpotBtn" type="button" data-admin-write="scenic_spots" class="btn btn-outline-danger" hidden>归档景点</button></div><button id="saveBtn" data-admin-write="scenic_spots" class="btn btn-primary" disabled>保存景点资料</button></div>
   </dialog>
+  <dialog id="scenicCandidateDrawer" aria-labelledby="scenicCandidateTitle">
+    <header class="candidate-head"><h3 id="scenicCandidateTitle">待选实拍<span id="scenicCandidateTotal"></span></h3><button type="button" id="closeScenicDrawer" class="btn-close" aria-label="关闭待选实拍" autofocus></button></header>
+    <div class="candidate-scroll">
+      <div class="candidate-tools" data-admin-write="scenic_spots"><label><input type="checkbox" id="selectCandidatePage">全选已显示</label></div>
+      <div id="scenicCandidateGrid"></div>
+      <p class="photo-message" id="scenicCandidateMessage" role="status"></p>
+      <button type="button" class="btn btn-sm btn-outline-secondary" id="scenicCandidateMore" hidden>加载更多</button>
+    </div>
+    <footer class="candidate-footer" data-admin-write="scenic_spots"><span id="scenicSelectionCount" aria-live="polite"></span><button type="button" class="btn btn-primary" id="publishScenicPhotos" disabled>批量上架</button></footer>
+  </dialog>
   <dialog id="scenicPhotoDetail" class="photo-viewer" data-no-preview aria-labelledby="scenicPhotoTitle">
     <header><div class="gallery-detail-heading"><h3 id="scenicPhotoTitle">图片详情</h3><span id="scenicPhotoIndex" aria-live="polite"></span></div><button type="button" class="btn-close" id="closeScenicPhoto" aria-label="关闭"></button></header>
     <div class="photo-stage">
-      <img id="scenicPhotoImage" alt="景点照片"><span id="scenicPhotoImageError" role="status"></span>
+      <div id="scenicZoomSurface"><img id="scenicPhotoImage" alt="景点照片" draggable="false"></div><span id="scenicPhotoImageError" role="status"></span>
       <div class="gallery-image-controls">
         <button type="button" class="gallery-step" id="prevScenicPhoto" aria-label="上一张"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></button>
         <button type="button" class="gallery-step" id="nextScenicPhoto" aria-label="下一张"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9.5 5 7 7-7 7"/></svg></button>
       </div>
+      <div class="gallery-zoom" role="group" aria-label="图片缩放"><button type="button" id="scenicZoomOut" aria-label="缩小">−</button><button type="button" id="scenicZoomReset" title="恢复适应大小" aria-label="恢复适应大小">100%</button><button type="button" id="scenicZoomIn" aria-label="放大">＋</button></div>
     </div>
     <div class="gallery-detail-info">
       <div class="gallery-detail-meta">
@@ -275,6 +330,7 @@
         </div>
       </div>
       <textarea id="scenicPhotoCaption" class="form-control" rows="2" maxlength="255" aria-label="图片说明" placeholder="添加图片说明"></textarea>
+      <p id="scenicUserCaption" hidden></p>
       <p id="scenicPhotoError" class="photo-message" role="status"></p>
     </div>
     <footer data-admin-write="scenic_spots">
@@ -296,7 +352,7 @@
   <script src="/admin/static/ui.js"></script><script src="/admin/static/place_candidates.js"></script><script src="/admin/static/track_map_preview.js"></script><script src="/admin/static/workout_photos.js"></script>
   <script src="/admin/static/track_detail_photos.js"></script>
   <script src="/admin/static/track_editor.js"></script><script src="/admin/static/admin_usage_charts.js"></script><script src="/admin/static/scenic_spot_charts.js"></script><script src="/admin/static/region_picker.js"></script>
-  <script src="/admin/static/scenic_user_photos.js"></script>
+  <script src="/admin/static/scenic_photo_zoom.js"></script><script src="/admin/static/scenic_user_photos.js"></script>
 <script src="/admin/static/scenic_spots.js"></script>
 </body>
 </html>

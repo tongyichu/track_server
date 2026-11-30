@@ -268,6 +268,9 @@ type PhotoDecision struct {
 }
 
 func (s *TrackPhotoService) Review(ctx context.Context, id string, in PhotoDecision) error {
+	if in.GalleryCaption != nil {
+		return invalidArg("用户实拍说明只读")
+	}
 	p, _, err := s.store.ReadPhoto(ctx, id, false)
 	if err != nil {
 		return err
@@ -288,19 +291,6 @@ func (s *TrackPhotoService) Review(ctx context.Context, id string, in PhotoDecis
 			if link.SpotID != strings.TrimPrefix(choice, "-") {
 				return repository.ErrConflict
 			}
-		}
-		if in.GalleryCaption != nil {
-			text := strings.TrimSpace(*in.GalleryCaption)
-			if utf8.RuneCountInString(text) > 255 || choice == "" || strings.HasPrefix(choice, "-") {
-				return invalidArg("无效的景点图片说明")
-			}
-			// Repository reads may share the stored map in memory; publish only on CAS success.
-			captions := make(map[string]string, len(p.GalleryCaptions)+1)
-			for spot, caption := range p.GalleryCaptions {
-				captions[spot] = caption
-			}
-			captions[choice] = text
-			p.GalleryCaptions = captions
 		}
 		p.ScenicChoice = choice
 	} else {
@@ -444,7 +434,7 @@ func (s *TrackPhotoService) scenicPhotos(ctx context.Context, id, after string, 
 	}
 	for _, p := range photos {
 		item := ScenicPhotoItem{TrackPhoto: photoView(p, false), Included: p.ScenicChoice == id}
-		if caption, ok := p.GalleryCaptions[id]; ok {
+		if caption, ok := p.GalleryCaptions[id]; !admin && ok {
 			item.Description = caption
 		}
 		if owner, found := owners[p.TrackID]; found {

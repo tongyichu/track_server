@@ -5,14 +5,19 @@ const ScenicGallery = (() => {
     message = $('scenicGalleryMessage'),
     more = $('scenicGalleryMore');
   const choose = $('chooseScenicPhotos'),
-    back = $('backToScenicGallery'),
     files = $('scenicGalleryFiles');
+  const drawer = $('scenicCandidateDrawer'),
+    candidateGrid = $('scenicCandidateGrid'),
+    selectPage = $('selectCandidatePage'),
+    publish = $('publishScenicPhotos'),
+    chosen = new Set();
   const dialog = $('scenicPhotoDetail'),
     image = $('scenicPhotoImage'),
     field = $('scenicPhotoCaption'),
     detailDownload = $('downloadScenicPhoto');
+  const resetZoom = bindScenicPhotoZoom($('scenicZoomSurface'), image);
   const canWrite = () => AdminAccess.can('scenic_spots', true);
-  const newPage = () => ({ items: [], cursor: '', loaded: false, error: '' });
+  const newPage = (visible = 24) => ({ items: [], cursor: '', loaded: false, error: '', visible });
   const isUser = (p) => !!p.track_id;
   const key = (p) => (isUser(p) ? 'user:' : 'catalog:') + p.id;
   const caption = (p) => (isUser(p) ? p.description : p.caption || p.title) || '';
@@ -29,7 +34,6 @@ const ScenicGallery = (() => {
     order = [],
     pages,
     mode,
-    visible,
     count,
     includedCount,
     reading,
@@ -46,6 +50,7 @@ const ScenicGallery = (() => {
   const photoPath = (p) => path() + '/user-photos/' + encodeURIComponent(p.id);
   const src = (p) => (isUser(p) ? '/admin/api' + photoPath(p) + '/image' : session.photoURL(p.url));
   const knownSize = (p) => p.size_bytes || facts.get(src(p))?.size_bytes;
+  const selectionLocked = () => !!writing || !!reading && !!pages.candidates.needsRefresh;
 
   function photos() {
     if (mode === 'candidates') return pages.candidates.items;
@@ -69,7 +74,8 @@ const ScenicGallery = (() => {
     return size(knownSize(p)) || (facts.get(src(p))?.unavailable ? '大小未知' : '…');
   }
   function updateSize(p) {
-    const cell = Array.from(grid.children).find((c) => c.dataset.key === key(p));
+    const host = mode === 'candidates' ? candidateGrid : grid;
+    const cell = Array.from(host.children).find((c) => c.dataset.key === key(p));
     const dl = cell?.querySelector('.gallery-download');
     if (dl) {
       dl.querySelector('span').textContent = downloadLabel(p);
@@ -145,7 +151,7 @@ const ScenicGallery = (() => {
       setTimeout(() => URL.revokeObjectURL(link.href), 60000);
     } catch {
       if (session === owner) {
-        const status = dialog.open && selected === p ? $('scenicPhotoError') : message;
+        const status = dialog.open && selected === p ? $('scenicPhotoError') : mode === 'candidates' ? $('scenicCandidateMessage') : message;
         status.textContent = '下载失败，请重试';
       }
     } finally {
@@ -231,11 +237,37 @@ const ScenicGallery = (() => {
   function card(p, i) {
     const cell = node('div', 'gallery-cell');
     cell.dataset.key = key(p);
-    cell.append(
-      tile(src(p), '查看' + (isUser(p) ? '用户实拍' : '景点图片') + '，' + (caption(p) || '第' + (i + 1) + '张'), () =>
-        preview(p)
-      )
-    );
+    const label = caption(p) || '第' + (i + 1) + '张';
+    const selectable = mode === 'candidates' && canWrite();
+    const thumb = tile(src(p), '查看' + (isUser(p) ? '用户实拍' : '景点图片') + '，' + label, () => preview(p));
+    cell.append(thumb);
+    if (selectable) {
+      // The visible checkbox and the full thumbnail share one native selection control.
+      const hit = node('label', 'candidate-check');
+      const check = node('input');
+      check.type = 'checkbox';
+      check.checked = chosen.has(p.id);
+      check.disabled = selectionLocked();
+      check.setAttribute('aria-label', '选择实拍，' + label);
+      check.onchange = () => {
+        if (check.checked) chosen.add(p.id);
+        else chosen.delete(p.id);
+        cell.toggleAttribute('data-checked', check.checked);
+        renderSelection();
+      };
+      hit.append(check);
+      cell.toggleAttribute('data-checked', check.checked);
+      thumb.tabIndex = -1;
+      thumb.setAttribute('aria-hidden', 'true');
+      thumb.disabled = check.disabled;
+      thumb.onclick = () => check.click();
+      const expand = button('', 'candidate-preview', () => preview(p));
+      expand.innerHTML = icon('<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>');
+      expand.setAttribute('aria-label', '预览实拍，' + label);
+      expand.title = '预览';
+      expand.disabled = check.disabled;
+      cell.append(hit, expand);
+    }
     if (isUser(p) && mode === 'included') cell.append(node('span', 'scenic-gallery-source', '用户实拍'));
     const dl = button('', 'gallery-download', () => download(p));
     dl.innerHTML = downIcon;
@@ -248,17 +280,33 @@ const ScenicGallery = (() => {
     if (mode === 'included' && canWrite() && !writing && !uploads.length) sortable(cell, p);
     return cell;
   }
+  function renderSelection() {
+    const displayed = pages.candidates.items.slice(0, pages.candidates.visible);
+    const checked = displayed.filter(p => chosen.has(p.id)).length;
+    selectPage.checked = displayed.length > 0 && checked === displayed.length;
+    selectPage.indeterminate = checked > 0 && checked < displayed.length;
+    selectPage.disabled = selectionLocked() || !displayed.length;
+    publish.disabled = !!writing || !!reading || !chosen.size;
+    publish.textContent = pages.candidates.needsRefresh ? '核对所选' : '批量上架';
+    $('scenicSelectionCount').textContent = '已选 ' + chosen.size + ' 张';
+    $('closeScenicDrawer').disabled = !!writing;
+  }
   function render() {
     if (!session) return;
     const picking = mode === 'candidates',
       page = pages[mode],
       all = photos();
-    $('scenicGalleryTitle').textContent = picking ? '待选实拍' : '景点图库';
-    choose.hidden = picking || !session.spot.id;
+    choose.hidden = !session.spot.id;
     choose.textContent = (canWrite() ? '选用实拍' : '查看待选实拍') + '(' + (count ?? '…') + ')';
-    back.hidden = !picking;
-    choose.disabled = back.disabled = !!writing || !!uploads.length;
-    grid.replaceChildren(...all.slice(0, visible).map(card));
+    choose.disabled = !!writing || !!uploads.length;
+    const host = picking ? candidateGrid : grid;
+    const pager = picking ? $('scenicCandidateMore') : more;
+    const status = picking ? $('scenicCandidateMessage') : message;
+    host.replaceChildren(...all.slice(0, page.visible).map(card));
+    if (picking) {
+      $('scenicCandidateTotal').textContent = count === null ? '' : String(count);
+      renderSelection();
+    }
     if (!picking && canWrite()) {
       const add = button('', 'gallery-add', () => files.click());
       add.innerHTML = icon('<path d="M12 4v16M4 12h16"/>');
@@ -271,10 +319,10 @@ const ScenicGallery = (() => {
           : '选择 JPG、PNG 或 WebP，单张不超过 8 MiB';
       grid.append(add);
     }
-    more.hidden = !(page.error || all.length > visible || page.cursor);
-    more.disabled = !!reading || !!writing;
-    more.textContent = page.error ? '重试加载' : '加载更多';
-    message.textContent =
+    pager.hidden = !(page.error || all.length > page.visible || page.cursor);
+    pager.disabled = !!reading || !!writing;
+    pager.textContent = page.error ? '重试加载' : '加载更多';
+    status.textContent =
       notice ||
       page.error ||
       (!all.length
@@ -290,6 +338,12 @@ const ScenicGallery = (() => {
         : '');
     $('scenicGalleryRecovery').hidden = !uploads.length || !!writing;
   }
+  async function readPhotoPage(cursor, signal) {
+    const params = new URLSearchParams({ selection: mode, cursor });
+    const data = await session.api(path() + '/user-photos?' + params, { signal });
+    signal.throwIfAborted();
+    return { ...data, items: data.items.map(p => ({ ...p, source: data.sources?.[p.track_id] })) };
+  }
   async function load() {
     const page = pages[mode];
     if (!session.spot.id || reading || (page.loaded && !page.cursor)) return;
@@ -297,12 +351,11 @@ const ScenicGallery = (() => {
     page.error = '';
     render();
     try {
-      const params = new URLSearchParams({ selection: mode, cursor: page.cursor });
-      const data = await session.api(path() + '/user-photos?' + params, { signal: controller.signal });
+      const data = await readPhotoPage(page.cursor, controller.signal);
       if (controller.signal.aborted) return;
       const ids = new Set(page.items.map((p) => p.id));
       for (const p of data.items) {
-        if (!ids.has(p.id)) page.items.push({ ...p, source: data.sources?.[p.track_id] });
+        if (!ids.has(p.id)) page.items.push(p);
       }
       page.cursor = data.next_cursor || '';
       page.loaded = true;
@@ -319,19 +372,18 @@ const ScenicGallery = (() => {
       }
     }
   }
-  function change(next) {
+  function change(next, feedback = '') {
     if (writing || uploads.length) return;
     reading?.abort();
     reading = null;
     mode = next;
-    visible = next === 'included' ? 12 : 24;
-    notice = '';
+    notice = feedback;
     render();
     if (session.spot.id && !pages[mode].loaded) load();
   }
   function canDismiss() {
     if (writing) return false;
-    return !selected || !canWrite() || field.value === caption(selected) || window.confirm('放弃未保存的图片说明？');
+    return !selected || isUser(selected) || !canWrite() || field.value === caption(selected) || window.confirm('放弃未保存的图片说明？');
   }
   function renderSource(p) {
     const user = isUser(p);
@@ -371,16 +423,23 @@ const ScenicGallery = (() => {
     selected = p;
     const picking = mode === 'candidates';
     $('scenicPhotoError').textContent = $('scenicPhotoImageError').textContent = '';
-    field.value = caption(p);
-    field.readOnly = !canWrite();
+    const user = isUser(p);
+    field.hidden = user;
+    field.value = user ? '' : caption(p);
+    field.readOnly = user || !canWrite();
+    const userCaption = $('scenicUserCaption');
+    userCaption.hidden = !user;
+    userCaption.textContent = user ? caption(p).trim() || '用户未填写说明' : '';
+    userCaption.toggleAttribute('data-empty', user && !caption(p).trim());
     $('removeScenicPhoto').hidden = picking;
     $('removeScenicPhoto').textContent = isUser(p) ? '下架' : '删除';
-    $('saveScenicPhoto').textContent = picking ? '选入图库' : '保存';
+    $('saveScenicPhoto').hidden = user && !picking;
+    $('saveScenicPhoto').textContent = picking ? (chosen.has(p.id) ? '取消选择' : '选择此图') : '保存';
     $('saveScenicPhoto').disabled = !picking;
     renderSource(p);
     renderNavigation();
-    image.parentElement.style.removeProperty('--photo-aspect');
     image.src = src(p);
+    resetZoom();
     image.alt = caption(p) || '景点照片';
     detailsFacts();
     if (!dialog.open) dialog.showModal();
@@ -406,10 +465,7 @@ const ScenicGallery = (() => {
   }
   detailDownload.innerHTML = downIcon;
   detailDownload.onclick = () => { if (selected) download(selected); };
-  image.onload = () => {
-    if (image.naturalHeight) image.parentElement.style.setProperty('--photo-aspect', image.naturalWidth / image.naturalHeight);
-    detailsFacts();
-  };
+  image.onload = detailsFacts;
   image.onerror = () => {
     if (dialog.open) $('scenicPhotoImageError').textContent = '图片加载失败';
   };
@@ -425,6 +481,7 @@ const ScenicGallery = (() => {
     if (!dialog.open) {
       selected = null;
       image.removeAttribute('src');
+      resetZoom();
     }
   });
   dialog.onkeydown = (e) => {
@@ -478,7 +535,7 @@ const ScenicGallery = (() => {
       if (writing === controller) {
         writing = null;
         dialog.querySelector('footer').inert = false;
-        field.readOnly = !canWrite();
+        field.readOnly = !canWrite() || !!selected && isUser(selected);
         render();
         owner.changed();
         if (owner.spot.id && !pages[mode].loaded) load();
@@ -504,33 +561,35 @@ const ScenicGallery = (() => {
     order = updated.gallery_order || [];
     owner.saved(updated);
   }
+  async function setInclusion(p, include, signal) {
+    await session.api(photoPath(p), {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ revision: p.revision, scenic_choice: include ? session.spot.id : '-' })
+    });
+    signal.throwIfAborted();
+    const from = pages[include ? 'candidates' : 'included'];
+    from.items = from.items.filter(item => item.id !== p.id);
+    if (count !== null) count = Math.max(0, count + (include ? -1 : 1));
+    if (includedCount !== null) includedCount = Math.max(0, includedCount + (include ? 1 : -1));
+  }
   async function saveDetail(remove) {
     const p = selected;
     if (!p || !canWrite() || writing || uploads.length) return;
-    if (remove && !window.confirm(isUser(p) ? '将这张用户实拍从当前景点下架？' : '从景点图库删除这张图片？')) return;
+    if (isUser(p) && !remove) {
+      if (mode !== 'candidates') return;
+      if (chosen.has(p.id)) chosen.delete(p.id);
+      else chosen.add(p.id);
+      dialog.close();
+      render();
+      return;
+    }
+    if (remove && (mode === 'candidates' || !window.confirm(isUser(p) ? '将这张用户实拍从当前景点下架？' : '从景点图库删除这张图片？'))) return;
     const text = field.value.trim();
     await run(async (signal) => {
       if (isUser(p)) {
-        const picking = mode === 'candidates';
-        await session.api(photoPath(p), {
-          method: 'POST',
-          signal,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            revision: p.revision,
-            scenic_choice: remove ? '-' : session.spot.id,
-            ...(remove ? {} : { gallery_caption: text })
-          })
-        });
-        if (signal.aborted) return;
-        const updated = { ...p, revision: p.revision + 1, included: !remove, description: remove ? caption(p) : text };
-        if (remove || picking) {
-          const destination = pages[remove ? 'candidates' : 'included'];
-          pages[mode].items = pages[mode].items.filter((v) => v.id !== p.id);
-          destination.items = [updated, ...destination.items.filter((v) => v.id !== p.id)];
-          if (count !== null) count = Math.max(0, count + (remove ? 1 : -1));
-          if (includedCount !== null) includedCount = Math.max(0, includedCount + (remove ? -1 : 1));
-        } else pages.included.items = pages.included.items.map((v) => (v.id === p.id ? updated : v));
+        await setInclusion(p, false, signal);
       } else {
         const next = remove
           ? catalog.filter((v) => v.id !== p.id)
@@ -539,7 +598,7 @@ const ScenicGallery = (() => {
       }
       if (signal.aborted) return;
       dialog.close();
-      notice = remove ? (isUser(p) ? '已下架' : '已删除') : mode === 'candidates' ? '已选入图库' : '说明已保存';
+      notice = remove ? (isUser(p) ? '已下架' : '已删除') : '说明已保存';
     });
   }
   $('saveScenicPhoto').onclick = () => saveDetail(false);
@@ -596,13 +655,106 @@ const ScenicGallery = (() => {
     render();
     session.changed();
   };
-  choose.onclick = () => change('candidates');
-  back.onclick = () => change('included');
-  more.onclick = () => {
+  choose.onclick = () => {
+    if (!session?.spot.id || writing || uploads.length || drawer.open) return;
+    pages.candidates = newPage();
+    chosen.clear();
+    drawer.showModal();
+    drawer.querySelector('.candidate-scroll').scrollTop = 0;
+    change('candidates');
+  };
+  function leaveDrawer(feedback = '') {
+    if (writing || !drawer.open) return;
+    drawer.close();
+    chosen.clear();
+    candidateGrid.replaceChildren();
+    change('included', feedback);
+  }
+  $('closeScenicDrawer').onclick = () => leaveDrawer();
+  drawer.addEventListener('cancel', event => {
+    event.preventDefault();
+    leaveDrawer();
+  });
+  selectPage.onchange = () => {
+    if (!canWrite() || selectionLocked()) return;
+    for (const p of pages.candidates.items.slice(0, pages.candidates.visible)) {
+      if (selectPage.checked) chosen.add(p.id);
+      else chosen.delete(p.id);
+    }
+    render();
+  };
+  async function refreshSelection() {
+    const controller = (reading = new AbortController());
+    const page = newPage(pages.candidates.visible), pending = new Set(chosen);
+    const lastID = [...pending].sort().at(-1);
+    notice = '正在核对所选图片…';
+    render();
+    try {
+      let total;
+      do {
+        const data = await readPhotoPage(page.cursor, controller.signal);
+        if (controller.signal.aborted) return;
+        if (Number.isSafeInteger(data.candidate_count)) total = data.candidate_count;
+        for (const p of data.items) {
+          page.items.push(p);
+          pending.delete(p.id);
+        }
+        page.cursor = data.next_cursor || '';
+      } while (pending.size && page.cursor && page.cursor < lastID);
+      for (const id of pending) chosen.delete(id);
+      if (total !== undefined) count = total;
+      page.loaded = true;
+      page.visible = Math.max(page.visible, page.items.length);
+      pages.candidates = page;
+      notice = chosen.size ? '仍有 ' + chosen.size + ' 张可上架' : '所选图片已不在候选中';
+    } catch {
+      if (!controller.signal.aborted) notice = '核对失败，请重试';
+    } finally {
+      if (reading === controller) {
+        reading = null;
+        render();
+      }
+    }
+  }
+  publish.onclick = async () => {
+    if (!canWrite() || writing || reading || !chosen.size || !drawer.open) return;
+    if (pages.candidates.needsRefresh) return refreshSelection();
+    const owner = session;
+    const items = pages.candidates.items.filter(p => chosen.has(p.id));
+    let saved = 0, attempted = 0;
+    await run(async signal => {
+      // Each photo retains its own moderation checks, revision and audit record.
+      const queue = items.values();
+      async function worker() {
+        for (const p of queue) {
+          if (signal.aborted) break;
+          try {
+            await setInclusion(p, true, AbortSignal.any([signal, AbortSignal.timeout(20000)]));
+            chosen.delete(p.id);
+            saved++;
+          } catch {
+            // Keep this ID checked until a fresh candidate page confirms its state.
+          }
+          if (session !== owner) return;
+          $('scenicCandidateMessage').textContent = '正在上架 ' + (++attempted) + ' / ' + items.length;
+        }
+      }
+      await Promise.all(Array.from({ length: Math.min(3, items.length) }, worker));
+      if (session !== owner) return;
+      // Re-read the included page and its cursor after writes, including uncertain network outcomes.
+      pages.included = newPage(pages.included.visible);
+      notice = '已上架 ' + saved + ' 张';
+      pages.candidates.needsRefresh = chosen.size > 0;
+      if (chosen.size) notice += '，' + chosen.size + ' 张未确认';
+    });
+    if (session === owner && saved && !chosen.size) leaveDrawer('已上架 ' + saved + ' 张');
+  };
+  more.onclick = $('scenicCandidateMore').onclick = () => {
+    if (writing) return;
     const page = pages[mode];
     notice = '';
-    if (!page.error) visible += 24;
-    if (page.error || (visible > photos().length && page.cursor)) load();
+    if (!page.error) page.visible += 24;
+    if (page.error || (page.visible > photos().length && page.cursor)) load();
     else render();
   };
   function close() {
@@ -611,6 +763,9 @@ const ScenicGallery = (() => {
     session?.life.abort();
     reading = writing = null;
     if (dialog.open) dialog.close();
+    if (drawer.open) drawer.close();
+    chosen.clear();
+    candidateGrid.replaceChildren();
     dialog.querySelector('footer').inert = false;
     selected = session = null;
     catalog = [];
@@ -631,7 +786,7 @@ const ScenicGallery = (() => {
       session = { ...controls, spot, life: new AbortController() };
       catalog = spot.photos || [];
       order = spot.gallery_order || [];
-      pages = { included: newPage(), candidates: newPage() };
+      pages = { included: newPage(12), candidates: newPage() };
       count = includedCount = null;
       change('included');
     },
