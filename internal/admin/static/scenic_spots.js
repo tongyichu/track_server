@@ -299,7 +299,6 @@
   }
 
   function fillForm(spot) {
-    ScenicUserPhotos.open(spot.id);
     abortDescriptionGeneration();
     baselineFormSnapshot=null;
     $('deleteSpotError').hidden=true;
@@ -319,7 +318,11 @@
       populateRegionSelectors(spot.city_code || '');
       openScenicMap();
     }
-    $('providerNameHint').textContent='';$('providerCategoryHint').textContent='';$('providerAddressHint').textContent='';$('providerDescriptionHint').textContent='';clearPhotoPreview();renderPhotoCards(spot.photos||[]);captureFormBaseline();
+    $('providerNameHint').textContent='';$('providerCategoryHint').textContent='';$('providerAddressHint').textContent='';$('providerDescriptionHint').textContent='';
+    clearPhotoPreview();
+    if (state.newSpot) photoEditor.load(spot.photos || []);
+    ScenicGallery.open(spot.id, spot.photos, {photoURL, canLeave: canLeavePhotos, focusEditor: focusPhotoEditor});
+    captureFormBaseline();
   }
   function resetLocationDraft(spot) {
     state.pendingCoordinates = suggestedMapAddress = null;
@@ -613,6 +616,7 @@
     photosSaved: spot => {
       if (state.current?.id !== spot.id) return;
       Object.assign(state.current, { photos: spot.photos || [], version: spot.version, manual_edited: spot.manual_edited, updated_at: spot.updated_at, updated_by: spot.updated_by });
+      ScenicGallery.setCatalog(state.current.photos);
       showEditMode(state.current);
       const listed = state.list.find(item => item.id === spot.id);
       if (listed) {
@@ -624,9 +628,29 @@
     changed: updateSaveButton,
     stateChanged: updateSaveButton
   });
-  function clearPhotoPreview() { photoEditor.dispose(); }
-  function addPhotoCard(photo) { photoEditor.addPhoto(photo); }
-  function renderPhotoCards(photos) { photoEditor.load(photos); }
+  function clearPhotoPreview() {
+    photoEditor.dispose();
+    $('photosBox').replaceChildren();
+    $('scenicPhotoSaveStatus').replaceChildren();
+  }
+  function addPhotoCard(photo) {
+    photoEditor.addPhoto(photo);
+    ScenicGallery.setCatalog(photoEditor.photos);
+  }
+  function focusPhotoEditor(target) {
+    if (!$('photosBox').hasChildNodes()) photoEditor.load(state.current.photos || []);
+    if (target === 'upload') {
+      $('photosBox').querySelector('input[type=file]')?.click();
+      return;
+    }
+    if (!target) return;
+    const card = Array.from($('photosBox').querySelectorAll('.scenic-photo-item')).find(item =>
+      item.dataset.url === target.url && (!target.id || item.dataset.photoId === target.id));
+    if (!card) return;
+    card.scrollIntoView({block:'nearest'});
+    const field = card.querySelector('input:not(:disabled), .admin-photo-download:not([hidden])');
+    field?.focus({preventScroll:true});
+  }
   function currentPayload() {
     return Object.assign({}, state.current || {}, state.pendingCoordinates || {}, {
       name: $('nameInput').value.trim(), category: $('categoryInput').value.trim(),
@@ -817,13 +841,14 @@
   $('detailModal').addEventListener('close', () => {
     if (state.saving || $('detailModal').open) return;
     // A native close event can arrive after a click has started loading the next row.
-    ScenicUserPhotos.open(null);
+    ScenicGallery.close();
     abortDescriptionGeneration();
     releaseScenicMap();
     clearPhotoPreview();
     baselineFormSnapshot = null;
   });
   window.addEventListener('pagehide', () => {
+    ScenicGallery.close();
     detailController?.abort();
     listController?.abort();
     providerSyncController?.abort();

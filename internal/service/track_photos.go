@@ -364,6 +364,19 @@ type ScenicPhotoPage struct {
 }
 
 func (s *TrackPhotoService) Scenic(ctx context.Context, id, after string, admin bool, viewer int64) (ScenicPhotoPage, error) {
+	var included *bool
+	if !admin {
+		onlyIncluded := true
+		included = &onlyIncluded
+	}
+	return s.scenicPhotos(ctx, id, after, admin, viewer, included)
+}
+
+func (s *TrackPhotoService) AdminScenicSelection(ctx context.Context, id, after string, included bool) (ScenicPhotoPage, error) {
+	return s.scenicPhotos(ctx, id, after, true, 0, &included)
+}
+
+func (s *TrackPhotoService) scenicPhotos(ctx context.Context, id, after string, admin bool, viewer int64, included *bool) (ScenicPhotoPage, error) {
 	out := ScenicPhotoPage{Items: []ScenicPhotoItem{}}
 	spot, err := s.spots.GetScenicSpot(ctx, id)
 	if err != nil {
@@ -372,7 +385,7 @@ func (s *TrackPhotoService) Scenic(ctx context.Context, id, after string, admin 
 	if !admin && !scenicSpotClientVisible(spot) {
 		return out, repository.ErrNotFound
 	}
-	f := repository.PhotoFilter{Status: "approved", After: after, Limit: 25, Spot: id, IncludedOnly: !admin}
+	f := repository.PhotoFilter{Status: "approved", After: after, Limit: 25, Spot: id, Included: included}
 	photos, err := s.store.PhotoPage(ctx, f)
 	if err != nil {
 		return out, err

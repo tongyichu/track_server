@@ -70,7 +70,18 @@ func (h *Handler) photoReview(ctx context.Context, c *app.RequestContext) {
 	adminPhotoResponse(c, true, h.photos.Review(ctx, c.Param("id"), in))
 }
 func (h *Handler) scenicUserPhotos(ctx context.Context, c *app.RequestContext) {
-	v, err := h.photos.Scenic(ctx, c.Param("spot_id"), string(c.Query("cursor")), string(c.Query("included")) != "1", 0)
+	id, after := c.Param("spot_id"), string(c.Query("cursor"))
+	var v service.ScenicPhotoPage
+	var err error
+	switch selection := string(c.Query("selection")); selection {
+	case "included", "candidates":
+		v, err = h.photos.AdminScenicSelection(ctx, id, after, selection == "included")
+	case "":
+		v, err = h.photos.Scenic(ctx, id, after, string(c.Query("included")) != "1", 0)
+	default:
+		c.JSON(400, utils.H{"error": "无效的照片筛选"})
+		return
+	}
 	adminPhotoResponse(c, v, err)
 }
 func (h *Handler) scenicPhotoDecision(ctx context.Context, c *app.RequestContext) {

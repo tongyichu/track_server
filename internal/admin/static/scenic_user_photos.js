@@ -1,101 +1,163 @@
-const ScenicUserPhotos = (() => {
+const ScenicGallery = (() => {
   const el = id => document.getElementById(id);
   const {node, button, tile, time} = WorkoutPhotos;
   const viewer = WorkoutPhotos.viewer();
-  let spot, cursor = '', items = [], request, generation = 0, saving = false, pageCount = 0;
-  const base = () => '/admin/api/scenic-spots/' + encodeURIComponent(spot) + '/user-photos';
-  const url = p => base() + '/' + encodeURIComponent(p.id);
-  const state = p => p.included ? '已选入' : '待选';
+  const grid = el('scenicGalleryItems'), message = el('scenicGalleryMessage'), more = el('scenicGalleryMore');
+  const choose = el('chooseScenicPhotos'), manage = el('manageScenicPhotos'), back = el('backToScenicGallery');
   const canWrite = () => AdminAccess.can('scenic_spots', true);
-  async function source(photo) {
-    const wasOpen = viewer.open, version = generation;
+  const base = () => '/admin/api/scenic-spots/' + encodeURIComponent(spotID) + '/user-photos';
+  const endpoint = p => base() + '/' + encodeURIComponent(p.id);
+  const newPage = () => ({items: [], cursor: '', loaded: false, error: ''});
+  let spotID, controls, catalog = [], mode, pages, reading, writing, notice = '', visible;
+  const batch = 12;
+  const photos = () => mode === 'included' ? [...catalog, ...pages.included.items] : pages.candidates.items;
+  const src = p => catalog.includes(p) ? controls.photoURL(p.url) : endpoint(p) + '/image';
+
+  function render() {
+    const editing = mode === 'editor', picking = mode === 'candidates';
+    el('scenicGalleryTitle').textContent = editing ? (canWrite() ? '管理景点图片' : '图片信息') : picking ? '待选实拍' : '景点图库';
+    choose.hidden = manage.hidden = editing || picking || !spotID;
+    choose.textContent = canWrite() ? '选用实拍' : '查看待选实拍';
+    manage.textContent = catalog.length ? '管理图片' : '上传图片';
+    back.hidden = !editing && !picking;
+    back.disabled = !!writing;
+    el('scenicGalleryEditor').hidden = !editing;
+    el('scenicGalleryBrowse').hidden = editing;
+    if (editing) return;
+
+    const page = pages[mode], all = photos();
+    grid.replaceChildren(...all.slice(0, visible).map((p, i) => {
+      const userPhoto = !catalog.includes(p);
+      const label = userPhoto ? '用户实拍' : '景点图片';
+      const thumb = tile(src(p), [label, p.caption || p.description || '第' + (i + 1) + '张'].join('，'), () => preview(p));
+      if (userPhoto && !picking) thumb.append(node('span', 'scenic-gallery-source', '用户实拍'));
+      return thumb;
+    }));
+    more.textContent = page.error ? '重试加载' : '加载更多';
+    more.hidden = !(visible < all.length || page.cursor || page.error);
+    more.disabled = !!reading || !!writing;
+    let empty = '';
+    if (!all.length && !page.error) {
+      empty = reading ? '加载中…' : picking ? '暂无待选实拍' : spotID ? '图库暂无图片' : '保存景点资料后可添加图片';
+    }
+    message.textContent = notice || page.error || empty;
+  }
+
+  async function load() {
+    const page = pages[mode];
+    if (!spotID || reading || page.loaded && !page.cursor) return;
+    const controller = reading = new AbortController();
+    page.error = ''; render();
+    try {
+      const params = new URLSearchParams({selection: mode, cursor: page.cursor});
+      const res = await fetch(base() + '?' + params, {signal: controller.signal});
+      if (!res.ok) throw Error('实拍加载失败');
+      const {data} = await res.json();
+      if (controller.signal.aborted) return;
+      const ids = new Set(page.items.map(p => p.id));
+      page.items.push(...data.items.filter(p => !ids.has(p.id)));
+      page.cursor = data.next_cursor || '';
+      page.loaded = true;
+    } catch (e) {
+      if (!controller.signal.aborted) page.error = '实拍加载失败';
+    } finally {
+      if (reading === controller) { reading = null; render(); }
+    }
+  }
+
+  function change(next, target, focus = true) {
+    if (writing || mode === 'editor' && !controls.canLeave()) return;
+    reading?.abort(); reading = null;
     viewer.close();
-    try { await AdminTrackEditor.open(photo.track_id, {waitForHidden:true}); }
-    catch { if (generation === version) el('userScenicMessage').textContent = '轨迹详情加载失败'; }
-    finally { if (wasOpen && generation === version && items.includes(photo)) preview(items.indexOf(photo)); }
+    mode = next; visible = next === 'included' ? 6 : batch; notice = '';
+    render();
+    if (focus) (next === 'included' ? choose : back).focus({preventScroll:true});
+    if (mode === 'editor') {
+      controls.focusEditor(target);
+    } else if (spotID && !pages[mode].loaded) {
+      load();
+    }
   }
-  function preview(index) {
-    const p = items[index];
-    if (!p) return;
-    const actions = [];
-    if (AdminAccess.can('tracks', false)) actions.push(button('来源轨迹', 'btn btn-outline-secondary', () => source(p)));
-    if (canWrite()) actions.push(button(p.included ? '移出景点图库' : '选入景点图库', p.included ? 'btn btn-outline-secondary' : 'btn btn-primary', () => decide(p)));
-    viewer.render({url:url(p) + '/image', title:state(p) + ' · 用户实拍', detail:['轨迹 ' + p.track_id, time(p), p.description].filter(Boolean).join(' · '),
-      index, count:items.length, move:preview, actions, busy:saving});
+
+  async function source(p) {
+    const owner = controls, current = mode;
+    viewer.close();
+    try { await AdminTrackEditor.open(p.track_id, {waitForHidden:true}); }
+    catch { if (controls === owner) { notice = '来源轨迹加载失败'; render(); } }
+    if (controls === owner && mode === current && photos().includes(p)) preview(p);
   }
-  function card(p) {
-    const box = node('div', 'photo-card');
-    const caption = node('div', 'photo-caption');
-    const sourceLabel = '轨迹 ' + p.track_id;
-    caption.append(node('span', 'photo-state', state(p)), AdminAccess.can('tracks', false)
-      ? button(sourceLabel, 'photo-source', () => source(p)) : node('span', 'photo-source', sourceLabel));
-    box.append(tile(url(p) + '/image', '查看' + state(p) + '照片', () => preview(items.indexOf(p))), caption);
-    return box;
+
+  function preview(p) {
+    const all = photos(), index = all.indexOf(p);
+    if (index < 0) return;
+    const directory = catalog.includes(p), actions = [];
+    if (directory) {
+      actions.push(button(canWrite() ? '编辑图片' : '图片信息', 'btn btn-outline-secondary', () => change('editor', p)));
+    } else {
+      if (AdminAccess.can('tracks', false)) actions.push(button('来源轨迹', 'btn btn-outline-secondary', () => source(p)));
+      if (canWrite()) actions.push(button(p.included ? '移出图库' : '选入图库', p.included ? 'btn btn-outline-secondary' : 'btn btn-primary', () => decide(p)));
+    }
+    viewer.render({
+      url: src(p), title: directory ? (p.caption || p.title || '景点图片') : '用户实拍',
+      detail: directory ? '' : [p.description, p.track_id && '轨迹 ' + p.track_id, p.taken_at_ms && time(p)].filter(Boolean).join(' · '),
+      index, count: all.length, move: i => preview(all[i]), actions, busy: !!writing
+    });
   }
+
   async function decide(p) {
-    if (saving || !canWrite() || !items.includes(p)) return;
-    const version = generation;
-    saving = true; preview(items.indexOf(p));
+    if (writing || !canWrite() || !pages[mode].items.includes(p)) return;
+    reading?.abort(); reading = null;
+    const controller = writing = new AbortController();
+    const include = !p.included, index = photos().indexOf(p);
+    notice = ''; preview(p); back.disabled = true;
     try {
-      const response = await fetch(url(p), {method:'POST', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({revision:p.revision, scenic_choice:p.included ? '-' : spot})});
-      if (version !== generation) return;
-      if (!response.ok) {
-        if (response.status === 409 || response.status === 404) {
-          const pages = pageCount;
-          viewer.close();
-          await load(false, pages);
-        }
-        throw Error('收录状态更新失败，请核对照片后重试');
+      const res = await fetch(endpoint(p), {method: 'POST', signal: controller.signal,
+        headers: {'Content-Type':'application/json'}, body: JSON.stringify({revision: p.revision, scenic_choice: include ? spotID : '-'})});
+      if (controller.signal.aborted) return;
+      if (!res.ok) {
+        if (res.status === 409 || res.status === 404) {
+          pages = {included: newPage(), candidates: newPage()};
+          notice = '照片状态已变化，请重新选择';
+          load();
+        } else notice = '更新失败，请重试';
+        return;
       }
-      p.included = !p.included; p.revision++;
-      const index = items.indexOf(p);
-      el('userScenicItems').children[index]?.replaceWith(card(p));
-      el('userScenicMessage').textContent = '';
-    } catch (e) {
-      if (version === generation) { viewer.close(); el('userScenicMessage').textContent = e.message; }
+      const previous = pages[mode], destination = pages[include ? 'included' : 'candidates'];
+      previous.items = previous.items.filter(item => item.id !== p.id);
+      destination.items = [{...p, revision: p.revision + 1, included: include}, ...destination.items.filter(item => item.id !== p.id)];
+      notice = include ? '已选入图库' : '已移出图库';
+    } catch {
+      if (!controller.signal.aborted) notice = '更新失败，请重试';
     } finally {
-      if (version === generation) { saving = false; if (viewer.open) preview(items.indexOf(p)); }
+      if (writing === controller) {
+        writing = null; viewer.close(); render();
+        (grid.children[Math.min(index, grid.children.length - 1)] || (back.hidden ? choose : back)).focus({preventScroll:true});
+      }
     }
   }
-  async function load(append, pages = 1) {
-    request?.abort();
-    const current = request = new AbortController();
-    el('userScenicMore').disabled = true;
-    try {
-      let after = append ? cursor : '';
-      const fresh = [];
-      let loaded = 0;
-      do {
-        const res = await fetch(base() + '?cursor=' + encodeURIComponent(after), {signal:current.signal});
-        if (!res.ok) throw Error('用户实拍加载失败');
-        const {data} = await res.json();
-        if (current.signal.aborted) return;
-        fresh.push(...data.items); after = data.next_cursor || ''; loaded++;
-      } while (after && loaded < pages);
-      if (!append) { items = []; pageCount = 0; el('userScenicItems').replaceChildren(); }
-      const ids = new Set(items.map(p => p.id));
-      const added = fresh.filter(p => !ids.has(p.id));
-      items.push(...added); pageCount += loaded; cursor = after;
-      el('userScenicItems').append(...added.map(card));
-      el('userScenicMore').hidden = !cursor;
-      el('userScenicMessage').textContent = items.length ? '' : '暂无审核通过的用户实拍';
-    } catch (e) {
-      if (!current.signal.aborted) {
-        if (!append) { items = []; pageCount = 0; cursor = ''; el('userScenicItems').replaceChildren(); }
-        el('userScenicMessage').textContent = '用户实拍加载失败';
-        el('userScenicMore').textContent = '重新加载'; el('userScenicMore').hidden = false;
-      }
-    } finally {
-      if (!current.signal.aborted) el('userScenicMore').disabled = false;
-    }
+
+  choose.onclick = () => change('candidates');
+  manage.onclick = () => change('editor', catalog.length ? null : 'upload');
+  back.onclick = () => change('included');
+  more.onclick = () => {
+    const page = pages[mode]; notice = '';
+    if (!page.error) visible += batch;
+    if (page.error || visible > photos().length && page.cursor) load(); else render();
+  };
+
+  function close() {
+    reading?.abort(); writing?.abort(); reading = writing = null;
+    viewer.close(); controls = null; spotID = null; mode = null; catalog = [];
+    grid.replaceChildren();
   }
-  el('userScenicMore').onclick = () => { el('userScenicMore').textContent = '加载更多'; load(!!cursor); };
-  return {open(id) {
-    generation++; request?.abort(); viewer.close(); saving = false; spot = id; cursor = ''; items = []; pageCount = 0;
-    el('userScenicPhotos').hidden = !id;
-    el('userScenicItems').replaceChildren(); el('userScenicMore').hidden = true; el('userScenicMore').textContent = '加载更多';
-    el('userScenicMessage').textContent = id ? '正在加载照片…' : '';
-    if (id) load(false);
+
+  return {close, open(id, directory, options) {
+    close();
+    spotID = id; controls = options; catalog = directory || [];
+    pages = {included: newPage(), candidates: newPage()};
+    change('included', null, false);
+  }, setCatalog(directory) {
+    catalog = directory;
+    if (controls) render();
   }};
 })();

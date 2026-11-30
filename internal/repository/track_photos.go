@@ -36,7 +36,7 @@ type PhotoFilter struct {
 	Status, After string
 	Limit         int
 	Spot          string
-	IncludedOnly  bool
+	Included      *bool
 }
 type TrackPhotoRepository interface {
 	PendingPhotos(context.Context) (int64, error)
@@ -197,7 +197,7 @@ func (r *InMemoryTrackRepository) PhotoPage(_ context.Context, f PhotoFilter) ([
 			link := r.adminScenicSpots.links[t.ID]
 			matches := link != nil && link.SpotID == f.Spot
 			r.adminScenicSpots.mu.RUnlock()
-			if !matches || (f.IncludedOnly && p.ScenicChoice != f.Spot) {
+			if !matches || (f.Included != nil && (p.ScenicChoice == f.Spot) != *f.Included) {
 				continue
 			}
 		}
@@ -275,8 +275,13 @@ func (r *MySQLTrackRepository) PhotoPage(ctx context.Context, f PhotoFilter) ([]
 	if f.Spot != "" {
 		q += " AND EXISTS (SELECT 1 FROM track_scenic_spot_links l JOIN track_records t ON t.id=l.track_id WHERE l.track_id=track_photos.track_id AND l.spot_id=? AND t.status=1 AND t.is_running=0 AND t.raw_track_url<>'')"
 		args = append(args, f.Spot)
-		if f.IncludedOnly {
-			q += " AND JSON_UNQUOTE(JSON_EXTRACT(metadata,'$.scenic_choice'))=?"
+		if f.Included != nil {
+			// A missing scenic_choice is an unselected photo in older records.
+			if *f.Included {
+				q += " AND JSON_UNQUOTE(JSON_EXTRACT(metadata,'$.scenic_choice'))=?"
+			} else {
+				q += " AND NOT (JSON_UNQUOTE(JSON_EXTRACT(metadata,'$.scenic_choice')) <=> ?)"
+			}
 			args = append(args, f.Spot)
 		}
 	}
@@ -363,8 +368,12 @@ func (r *MongoTrackRepository) photoPipeline(filter bson.M, f PhotoFilter) []bso
 	pipeline = append(pipeline, bson.M{"$match": parent})
 	if f.Spot != "" {
 		pipeline = append(pipeline, bson.M{"$lookup": bson.M{"from": "track_scenic_spot_links", "localField": "track_id", "foreignField": "_id", "as": "link"}}, bson.M{"$match": bson.M{"link.scenic_spot_id": f.Spot}})
-		if f.IncludedOnly {
-			pipeline = append(pipeline, bson.M{"$match": bson.M{"scenic_choice": f.Spot}})
+		if f.Included != nil {
+			match := bson.M{"scenic_choice": f.Spot}
+			if !*f.Included {
+				match["scenic_choice"] = bson.M{"$ne": f.Spot}
+			}
+			pipeline = append(pipeline, bson.M{"$match": match})
 		}
 	}
 	return pipeline

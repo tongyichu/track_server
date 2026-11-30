@@ -10,6 +10,8 @@
 
 ## 景点管理
 
+景点详情弹窗默认在同一图库展示目录图片和已选入的用户实拍，实拍缩略图带来源标记。点「选用实拍」在原位浏览待选照片，点开大图可以选入或移出，也可查看来源轨迹。目录图的上传、说明、下载与排序集中在图片管理视图。只读账号可以浏览图库、候选与图片信息。
+
 `/admin/scenic_spot_detail.html?spot_id=<id>` 是后台只读景点详情页，复用 `GET /admin/api/scenic-spots/:spot_id`。页面、接口和本站照片均按景点查看权限校验，照片由 `/admin/api/static/scenic_spots/*` 提供。
 
 `GET /admin/api/scenic-spots` 支持可选 `province_code` 和 `city_code`。城市非空时优先按城市筛选，否则将省份展开为省内城市编码及省级编码本身。
