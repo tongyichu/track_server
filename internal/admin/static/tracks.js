@@ -33,7 +33,7 @@
     var type = typeVisuals[it.track_type] || { color: '#64748b', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v8m-4-4h8"/></svg>' };
     var screenshotURL = safeImageURL(it.preview_images && it.preview_images.landscape_day_url);
     var screenshotCell = screenshotURL
-        ? '<a class="track-shot" href="' + esc(screenshotURL) + '" target="_blank" rel="noopener"><img src="' + esc(screenshotURL) + '" alt="轨迹图" loading="lazy"></a>'
+        ? '<span class="track-shot"><img src="' + esc(screenshotURL) + '" alt="轨迹图" loading="lazy"></span>'
         : '<span class="hint">无</span>';
     var avatarURL = safeImageURL(it.avatar_url);
     var avatar = avatarURL ? '<img class="track-avatar" src="' + esc(avatarURL) + '" alt="" loading="lazy">' : '<span class="track-avatar-fallback">' + esc((it.user_name || '用').slice(0, 1)) + '</span>';
@@ -41,15 +41,14 @@
     var title = esc(it.title || '未命名轨迹'), city = esc(trackCityName(it));
     var typeName = esc(typeNameByCode[it.track_type] || it.track_type || '未知');
     var user = esc(it.user_name || '未知用户');
-    return '<td class="track-title-cell"><span class="track-row-title" title="' + title + '">' + title + '</span>' +
+    return '<td class="track-title-cell"><button type="button" class="track-row-title" aria-haspopup="dialog" title="' + title + '">' + title + '</button>' +
         '<span class="track-id">' + esc(it.id) + '</span>' +
         '<span class="track-compact-meta">' + city + ' · ' + typeName + ' · ' + user + '</span></td>' +
         '<td class="track-desktop-meta"><span class="track-row-city" title="' + esc(it.city_code || '') + '">' + city + '</span>' +
         '<span class="track-type-badge" style="--track-type-color:' + type.color + '">' + type.icon + '<span>' + typeName + '</span></span></td>' +
         '<td class="track-desktop-meta"><span class="track-user">' + avatar + '<span>' + user + '</span></span></td>' +
         '<td class="track-preview-cell">' + screenshotCell + '</td>' +
-        '<td class="track-status-cell"><span class="badge ' + statusClass + '">' + esc(statusText(it.status)) + '</span></td>' +
-        '<td class="track-action-cell"><button class="btn btn-sm btn-outline-primary js-edit-track" data-track-id="' + esc(it.id) + '">' + (AdminAccess.can('tracks', true) ? '编辑' : '查看') + '</button></td>';
+        '<td class="track-status-cell"><span class="badge ' + statusClass + '">' + esc(statusText(it.status)) + '</span></td>';
   }
 
   function trackCityName(track) {
@@ -191,13 +190,15 @@
       var markup = trackCells(item), cached = renderedTrackRows.get(item.id);
       if (cached && cached.markup === markup) return cached.row;
       var row = document.createElement('tr'); row.innerHTML = markup;
+      row.dataset.trackId = item.id;
+      row.setAttribute('data-no-preview', '');
       renderedTrackRows.set(item.id, { markup: markup, row: row }); return row;
     });
     var ids = new Set(items.map(function (item) { return item.id; }));
     renderedTrackRows.forEach(function (_, id) { if (!ids.has(id)) renderedTrackRows.delete(id); });
     if (!rows.length) {
       var empty = document.createElement('tr'), cell = document.createElement('td');
-      cell.colSpan = 6; cell.className = 'track-empty'; cell.textContent = '当前筛选条件下暂无轨迹'; empty.appendChild(cell); rows.push(empty);
+      cell.colSpan = 5; cell.className = 'track-empty'; cell.textContent = '当前筛选条件下暂无轨迹'; empty.appendChild(cell); rows.push(empty);
     }
     var wanted = new Set(rows);
     Array.from(tbody.children).forEach(function (row) { if (!wanted.has(row)) row.remove(); });
@@ -271,13 +272,13 @@
   });
 
   async function handleTrackEdit(ev) {
-    var editBtn = ev.target && ev.target.closest ? ev.target.closest('.js-edit-track') : null;
-    if (editBtn) {
-      try {
-        await editTrack(editBtn.getAttribute('data-track-id'));
-      } catch (err) {
-        AdminUI.alert('读取轨迹失败: ' + (err.message || err), 'danger');
-      }
+    var row = ev.target.closest('tr[data-track-id]');
+    if (!row || (ev.detail && !window.getSelection().isCollapsed)) return;
+    row.querySelector('.track-row-title').focus({preventScroll:true});
+    try {
+      await editTrack(row.dataset.trackId);
+    } catch (err) {
+      AdminUI.alert('读取轨迹失败: ' + (err.message || err), 'danger');
     }
   }
   tbody.addEventListener('click', handleTrackEdit);
@@ -289,12 +290,13 @@
     var okCount = importResults.filter(function (r) { return !r.error; }).length;
     node.innerHTML = '<p class="hint">共 ' + importResults.length + ' 个文件，成功 ' + okCount + ' 个，失败 ' + (importResults.length - okCount) + ' 个。</p>' +
       '<div class="table-responsive"><table class="data table track-import-result-table"><thead><tr>' +
-      '<th>文件名</th><th>轨迹</th><th>地区 / 类型</th><th>归属人</th><th>轨迹图</th><th>状态</th><th>操作</th><th>导入结果</th>' +
+      '<th>文件名</th><th>轨迹</th><th>地区 / 类型</th><th>归属人</th><th>轨迹图</th><th>状态</th><th>导入结果</th>' +
       '</tr></thead><tbody>' + importResults.map(function (r) {
         var cells = r.error
-          ? '<td colspan="6" data-label="错误原因" class="track-import-result-fail">' + esc(r.error) + '</td>'
-          : r.removed ? '<td colspan="6" data-label="轨迹" class="hint">轨迹已彻底删除</td>' : trackCells(r.track);
-        return '<tr><td class="track-import-file-name">' + esc(r.file_name) + '</td>' + cells +
+          ? '<td colspan="5" data-label="错误原因" class="track-import-result-fail">' + esc(r.error) + '</td>'
+          : r.removed ? '<td colspan="5" data-label="轨迹" class="hint">轨迹已彻底删除</td>' : trackCells(r.track);
+        var rowAttrs = r.error || r.removed ? '' : ' data-no-preview data-track-id="' + esc(r.track.id) + '"';
+        return '<tr' + rowAttrs + '><td class="track-import-file-name">' + esc(r.file_name) + '</td>' + cells +
           '<td data-label="导入结果"><span class="badge ' + (r.error ? 'bg-red-lt' : 'bg-green-lt') + '">' + (r.error ? '失败' : '成功') + '</span></td></tr>';
       }).join('') + '</tbody></table></div>';
     node.hidden = false;

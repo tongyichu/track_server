@@ -6,9 +6,9 @@
     section.className = 'admin-track-assets';
     const heading = document.createElement('h3');
     heading.textContent = '客户端预览与文件';
-    section.append(heading);
     const header = document.createElement('div');
-    header.className = 'admin-track-assets-actions';
+    header.className = 'admin-track-assets-heading';
+    header.append(heading);
     const fileRow = document.createElement('div');
     fileRow.className = 'admin-track-file';
     const assetURL = asset => '/admin/api/tracks/' + encodeURIComponent(trackID) + '/assets/' + asset;
@@ -21,11 +21,11 @@
       download.download = '';
       download.title = '下载原始轨迹文件';
       download.setAttribute('aria-label', '下载原始轨迹文件');
-      download.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg>';
+      download.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></svg>下载';
       const info = document.createElement('div'); info.className = 'admin-track-file-info';
       const metadata = document.createElement('span'); metadata.className = 'text-secondary'; metadata.setAttribute('role', 'status');
       const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'btn btn-sm btn-link'; retry.textContent = '重试'; retry.hidden = true;
-      info.append(label, metadata, retry); fileRow.append(download, info);
+      info.append(label, metadata, retry); fileRow.append(info, download);
       let loading = false;
       section.loadMetadata = async function () {
         if (loading || signal.aborted) return;
@@ -80,10 +80,9 @@
     renderAvailability();
     const figure = document.createElement('figure');
     figure.className = 'admin-track-preview-square';
-    const caption = document.createElement('figcaption');
-    caption.textContent = '1:1 日间';
     const stage = document.createElement('div');
     stage.className = 'admin-track-preview-image';
+    stage.title = '日间方图';
     if (hasPreview('square_day_url')) {
       const image = document.createElement('img');
       image.src = assetURL('square_day');
@@ -108,10 +107,19 @@
       stage.textContent = '无';
     }
     if (canClearPreviews && slots.some(([key]) => hasPreview(key))) {
+      const dropdown = document.createElement('div'); dropdown.className = 'dropdown';
+      const more = document.createElement('button');
+      more.type = 'button'; more.className = 'btn btn-sm btn-ghost-secondary dropdown-toggle';
+      more.textContent = '更多'; more.dataset.adminMenu = '';
+      more.setAttribute('aria-label', '预览图更多操作');
+      more.setAttribute('aria-expanded', 'false');
+      const menu = document.createElement('div'); menu.className = 'dropdown-menu dropdown-menu-end';
       const button = document.createElement('button');
       const clearLabel = '清空四种预览图';
-      button.type = 'button'; button.className = 'btn btn-sm btn-outline-danger'; button.textContent = clearLabel;
-      header.appendChild(button);
+      button.type = 'button'; button.className = 'dropdown-item text-danger'; button.textContent = clearLabel;
+      menu.append(button); dropdown.append(more, menu); header.append(dropdown);
+      const disposeMenu = () => AdminComponents.Dropdown.getInstance(more)?.dispose();
+      signal.addEventListener('abort', disposeMenu, {once:true});
       button.addEventListener('click', async function () {
         if (button.disabled || signal.aborted) return;
         button.disabled = true;
@@ -133,7 +141,9 @@
         previews = track.preview_images = {};
         renderAvailability();
         stage.textContent = '暂无预览图';
-        button.remove();
+        disposeMenu();
+        dropdown.remove();
+        signal.removeEventListener('abort', disposeMenu);
         window.AdminUI.alert('预览图已清空', 'success');
         if (typeof onSaved === 'function') {
           try { await onSaved(); }
@@ -141,9 +151,9 @@
         }
       });
     }
-    figure.append(caption, stage);
-    grid.appendChild(figure);
-    section.append(grid, availability, header, fileRow);
+    figure.append(stage);
+    grid.append(figure, availability);
+    section.append(header, grid, fileRow);
     return section;
   }
 
@@ -266,6 +276,7 @@
         const assets = trackAssets(trackID, track, labelAbort.signal, !readOnly && !isDeleted, options.onSaved);
         function setupRouteDescription(view) {
           const input = view.form.elements.description;
+          input.rows = 2;
           const oldGroup = input.parentNode;
           const group = document.createElement('div'); group.className = oldGroup.className + ' admin-track-description';
           oldGroup.replaceWith(group);
@@ -435,13 +446,14 @@
               view.form.querySelectorAll('.admin-track-label-picker[open]').forEach(picker => { if (!picker.contains(event.target)) picker.open = false; });
             }, { signal: view.signal });
             if (mapPreview) mapPreview.setCoordinateControl(view.form.elements.coordinate_system.parentNode);
+            const details = document.createElement('div'); details.className = 'admin-track-extras full';
+            view.form.appendChild(details);
+            const main = document.createElement('div'); main.className = 'admin-track-main';
+            details.append(main, assets);
             if (photoPanel) {
-              view.form.appendChild(photoPanel.section);
+              details.appendChild(photoPanel.section);
               photoPanel.load();
             }
-            const layout = document.createElement('div'); layout.className = 'admin-track-content-grid full';
-            const main = document.createElement('div'); main.className = 'admin-track-main';
-            layout.append(main, assets); view.form.appendChild(layout);
             const basic = document.createElement('section'); basic.className = 'admin-track-basic full';
             const basicTitle = document.createElement('h3'); basicTitle.textContent = '基本信息';
             const basicFields = document.createElement('div'); basicFields.className = 'admin-track-basic-fields';
@@ -516,7 +528,6 @@
           },
           wide: true,
           className: 'admin-track-editor',
-          afterFields: assets,
           beforeFields: (function () {
             const wrapper = document.createElement('div');
             wrapper.className = 'admin-track-detail-side'; detailLayout = wrapper;

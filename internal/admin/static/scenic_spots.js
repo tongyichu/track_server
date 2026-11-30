@@ -109,7 +109,14 @@
       name.type = 'button';
       name.className = 'scenic-catalog-link';
       name.textContent = spot.name || '待补充名称';
-      name.addEventListener('click', () => loadSpot(spot.id, name));
+      name.setAttribute('aria-haspopup', 'dialog');
+      name.setAttribute('aria-controls', 'detailModal');
+      row.addEventListener('click', event => {
+        const control = event.target.closest('button, a');
+        if (control && control !== name) return;
+        if (event.detail && window.getSelection()?.type === 'Range') return;
+        loadSpot(spot.id, name);
+      });
       const nameCell = row.insertCell();
       nameCell.className = 'name-cell';
       nameCell.append(name);
@@ -138,23 +145,19 @@
       }
       const tracks = row.insertCell();
       tracks.className = 'scenic-number scenic-tracks';
-      const trackLabel = document.createElement('span');
-      trackLabel.className = 'scenic-mobile-label';
-      trackLabel.textContent = '轨迹 ';
-      trackLabel.setAttribute('aria-hidden', 'true');
-      tracks.append(trackLabel);
       const trackCount = Number(spot.related_track_count || 0);
-      if (AdminAccess.can('tracks', false) && trackCount) {
+      if (AdminAccess.can('tracks', false)) {
         const related = document.createElement('button');
         related.type = 'button';
-        related.className = 'scenic-catalog-link';
-        related.textContent = trackCount.toLocaleString();
-        related.setAttribute('aria-label', name.textContent + '的相关轨迹，共 ' + related.textContent + ' 条');
+        related.className = 'btn btn-sm btn-outline-secondary';
+        related.setAttribute('aria-haspopup', 'dialog');
+        related.setAttribute('aria-controls', 'relatedTracksModal');
+        setRelatedTrackLabel(related, trackCount, name.textContent);
         related.dataset.relatedSpotId = spot.id;
         related.addEventListener('click', () => openRelatedTracks(spot));
         tracks.append(related);
       } else {
-        tracks.append(trackCount.toLocaleString());
+        tracks.textContent = relatedTrackLabel(trackCount);
       }
       rows.append(row);
     }
@@ -214,18 +217,25 @@
   const trackTypeNames={hiking:'徒步',running:'跑步',climbing:'爬山',riding:'骑行',driving:'自驾'};
   const trackTypeColors={hiking:'#16a34a',running:'#2563eb',climbing:'#ea580c',riding:'#9333ea',driving:'#0f766e'};
   let trackCityNames=null;
+  function relatedTrackLabel(count) { return '相关轨迹(' + count + ')'; }
+  function setRelatedTrackLabel(button, count, spotName) {
+    button.textContent = relatedTrackLabel(count);
+    button.setAttribute('aria-label', spotName + '的' + button.textContent);
+  }
   function updateRelatedTrackCount(spotID, count) {
     const spot = state.list.find(item => item.id === spotID);
     if (spot) spot.related_track_count = count;
     if (state.relatedSpot && state.relatedSpot.id === spotID) state.relatedSpot.related_track_count = count;
     document.querySelectorAll('[data-related-spot-id]').forEach(button => {
       if (button.dataset.relatedSpotId !== spotID) return;
-      button.textContent = count.toLocaleString();
-      button.setAttribute('aria-label', (spot?.name || state.relatedSpot?.name || '景点') + '的相关轨迹，共 ' + button.textContent + ' 条');
+      setRelatedTrackLabel(button, count, spot?.name || state.relatedSpot?.name || '景点');
     });
   }
   let relatedPanelController = null;
-  function openRelatedTracks(spot){return AdminUI.runOnce('scenic-related-tracks',()=>loadRelatedPanel(spot));}
+  function openRelatedTracks(spot) {
+    detailController?.abort();
+    return loadRelatedPanel(spot);
+  }
   async function loadRelatedPanel(spot){if($('relatedTracksModal').open)return;if(relatedPanelController)relatedPanelController.abort();const controller=relatedPanelController=new AbortController();state.relatedSpot=spot;state.relatedCursor='';$('relatedTracksTitle').textContent=(spot.name||'待补充名称')+' · 相关轨迹';$('relatedTracksList').replaceChildren();$('relatedTracksHint').textContent='加载中…';$('loadMoreRelatedTracksBtn').hidden=true;$('relatedTracksModal').showModal();if(!trackCityNames){try{const cities=state.regions||await api('/cities',{signal:controller.signal});trackCityNames=Object.fromEntries((cities||[]).map(city=>[city.code,city.name]));}catch(_){if(controller.signal.aborted)return;trackCityNames={};}}if(controller.signal.aborted||!$('relatedTracksModal').open||state.relatedSpot!==spot)return;await loadRelatedTracks(false);}
   let relatedRequest=0,relatedController=null;
   async function loadRelatedTracks(append){if(!state.relatedSpot)return;if(relatedController)relatedController.abort();const controller=relatedController=new AbortController(),request=++relatedRequest;const spotID=state.relatedSpot.id;const button=$('loadMoreRelatedTracksBtn');button.disabled=true;try{const params=new URLSearchParams({limit:'50'});if(state.relatedCursor)params.set('cursor',state.relatedCursor);const data=await api('/scenic-spots/'+encodeURIComponent(spotID)+'/tracks?'+params,{signal:controller.signal});if(request!==relatedRequest||!state.relatedSpot||state.relatedSpot.id!==spotID)return;const items=data.items||[],host=$('relatedTracksList');if(!append)host.replaceChildren();items.forEach(track=>{const row=document.createElement('tr');row.dataset.trackId=track.track_id;const avatarCell=document.createElement('td');avatarCell.className='track-user-cell';const avatar=document.createElement('span');avatar.className='track-user';if(track.avatar_url){const image=document.createElement('img');image.className='track-avatar';image.loading='lazy';image.src=photoURL(track.avatar_url);image.alt='';avatar.appendChild(image);}else{const fallback=document.createElement('span');fallback.className='track-avatar-fallback';fallback.textContent=(track.user_name||'用').slice(0,1);avatar.appendChild(fallback);}const userName=document.createElement('span');userName.textContent=track.user_name||'未知用户';avatar.appendChild(userName);avatarCell.appendChild(avatar);const imageCell=document.createElement('td');imageCell.className='track-preview';const imageURL=photoURL(track.preview_images&&track.preview_images.landscape_day_url);if(imageURL){const image=document.createElement('img');image.loading='lazy';image.src=imageURL;image.alt='轨迹图';imageCell.appendChild(image);}else{imageCell.textContent='无';}const city=trackCityNames&&trackCityNames[track.city_code]||'未知城市';const typeColor=trackTypeColors[track.track_type]||'#64748b';const typeCell=document.createElement('td');const typeBadge=document.createElement('span');typeBadge.className='track-type-badge';typeBadge.style.setProperty('--track-type-color',typeColor);const typeIcon=document.createElement('span');typeIcon.textContent='●';typeBadge.append(typeIcon,document.createTextNode(trackTypeNames[track.track_type]||track.track_type||'未知'));typeCell.appendChild(typeBadge);const columns=[track.id,city,track.title,typeCell,avatarCell,imageCell,track.status===1?'正常':track.status===2?'私密':track.status===0?'已下架':track.status];columns.forEach(value=>{if(value instanceof HTMLElement){row.appendChild(value);return;}const cell=document.createElement('td');cell.textContent=value===undefined||value===null||value===''?'—':String(value);row.appendChild(cell);});const action=document.createElement('td');const edit=document.createElement('button');edit.type='button';edit.className='btn btn-sm btn-outline-primary';edit.textContent=AdminAccess.can('tracks',true)?'编辑':'查看';edit.addEventListener('click',event=>{event.stopPropagation();openTrackEditor(track.track_id);});action.appendChild(edit);row.appendChild(action);row.addEventListener('click',()=>openTrackEditor(track.track_id));host.appendChild(row);});if(!items.length&&!append){const empty=document.createElement('tr');empty.innerHTML='<td colspan="8" class="p-3 scenic-hint">该景点暂未关联轨迹</td>';host.appendChild(empty);}state.relatedCursor=data.next_cursor||'';const total=Number(data.total||0);$('relatedTracksHint').textContent='共 '+total.toLocaleString()+' 条 · 已加载 '+host.querySelectorAll('tr[data-track-id]').length+' 条';updateRelatedTrackCount(spotID,total);button.hidden=!data.has_more||!state.relatedCursor;}catch(error){if(request===relatedRequest&&!controller.signal.aborted)$('relatedTracksHint').textContent='加载失败：'+error.message;}finally{if(request===relatedRequest)button.disabled=false;}}
@@ -579,7 +589,10 @@
         state.newSpot = false;
         fillForm(spot);
       } catch (error) { if (!controller.signal.aborted && version === detailLoadVersion) toast(error.message, 'danger'); }
-      finally { if (button) { button.disabled = false; button.textContent = label; } }
+      finally {
+        if (detailController === controller) detailController = null;
+        if (button) { button.disabled = false; button.textContent = label; }
+      }
     });
   }
 
@@ -650,7 +663,6 @@
     return true;
   }
 
-  $('detailModal').addEventListener('close',()=>ScenicUserPhotos.open(null));
   function closeDetail() {
     const modal = $('detailModal'), discard = $('discardScenicDialog');
     if (!modal.open || discard.open || state.saving || !canLeavePhotos()) return;
@@ -803,15 +815,16 @@
   $('deleteSpotBtn').addEventListener('click',deleteSpot);
   $('detailModal').addEventListener('cancel', event => { event.preventDefault(); closeDetail(); });
   $('detailModal').addEventListener('close', () => {
-    abortDescriptionGeneration();
     if (state.saving || $('detailModal').open) return;
-    detailLoadVersion++;
-    detailController?.abort();
+    // A native close event can arrive after a click has started loading the next row.
+    ScenicUserPhotos.open(null);
+    abortDescriptionGeneration();
     releaseScenicMap();
     clearPhotoPreview();
     baselineFormSnapshot = null;
   });
   window.addEventListener('pagehide', () => {
+    detailController?.abort();
     listController?.abort();
     providerSyncController?.abort();
     abortDescriptionGeneration();
@@ -830,7 +843,12 @@
     if (AdminAccess.can('scenic_spots', true)) openScenicMap(true);
   });
   ['nameInput','categoryInput','scenicGradeInput','addressInput','descriptionInput'].forEach(id=>$(id).addEventListener('input',updateSaveButton));
-  $('relatedTracksModal').addEventListener('close',()=>{relatedRequest++;if(relatedController)relatedController.abort();if(relatedPanelController)relatedPanelController.abort();});
+  $('relatedTracksModal').addEventListener('close', () => {
+    if ($('relatedTracksModal').open) return;
+    relatedRequest++;
+    relatedController?.abort();
+    relatedPanelController?.abort();
+  });
   $('closeRelatedTracksBtn').addEventListener('click',()=>$('relatedTracksModal').close());$('relatedTracksModal').addEventListener('click',event=>{if(event.target===$('relatedTracksModal'))$('relatedTracksModal').close();});$('loadMoreRelatedTracksBtn').addEventListener('click',()=>loadRelatedTracks(true));
   loadFilterRegions();
   loadList();

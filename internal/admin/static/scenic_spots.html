@@ -56,9 +56,12 @@
     .scenic-catalog-link { padding:0; border:0; background:none; font:inherit; color:var(--admin-link-color,var(--admin-primary)); text-align:start; }
     .scenic-catalog-link:hover { text-decoration:underline; }
     .scenic-catalog-link:focus-visible { outline:2px solid var(--admin-primary); outline-offset:2px; }
+    .scenic-catalog-main tr[data-spot-id] { cursor:pointer; }
+    .scenic-catalog-main tr[data-spot-id]:focus-within { background:var(--admin-bg-surface-secondary); }
+    .scenic-catalog-main .scenic-tracks { white-space:nowrap; }
     .scenic-catalog .name-cell { font-weight:600; }
     .scenic-catalog th.scenic-number,.scenic-catalog td.scenic-number { text-align:end; font-variant-numeric:tabular-nums; }
-    .scenic-mobile-label,.scenic-mobile-no-photos { display:none; }
+    .scenic-mobile-no-photos { display:none; }
     @media (max-width:900px) {
       .scenic-stats-panel .admin-metric { min-height:56px; padding:6px 10px; }
       .scenic-stats-panel .admin-metric-value { font-size:20px; }
@@ -78,7 +81,7 @@
       .scenic-catalog-main .scenic-photos { display:none; }
       .scenic-catalog-main .scenic-photos.scenic-missing-photos { display:block; grid-area:3 / 1 / 4 / -1; text-align:start; color:var(--admin-warning); }
       .scenic-missing-photos .scenic-photo-count { display:none; }
-      .scenic-mobile-label,.scenic-mobile-no-photos { display:inline; }
+      .scenic-mobile-no-photos { display:inline; }
       .scenic-catalog-main .scenic-catalog-link { min-height:36px; }
       .scenic-catalog-main .city-cell,.scenic-catalog-main .scenic-mode,.scenic-catalog-main .scenic-tracks { font-size:12px; }
     }

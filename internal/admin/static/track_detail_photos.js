@@ -37,18 +37,20 @@ const AdminTrackPhotos = (() => {
       if (form) await decide(p, 'rejected', form.reason.trim());
     }
 
-    function caption(p) {
-      const content = node('figcaption');
-      const state = node('span', 'admin-photo-state', states[p.status]);
+    function renderPhotoStatus(card, p) {
+      const state = card.querySelector('.admin-photo-state');
+      state.textContent = states[p.status] || '未知状态';
       state.dataset.status = p.status;
-      content.append(state);
-      if (p.description) content.append(node('span', 'admin-photo-description', p.description));
-      if (p.status === 'rejected' && p.reason) content.append(node('span', '', '驳回原因：' + p.reason));
+      const content = card.querySelector('figcaption');
+      content.replaceChildren();
       if (p.status === 'pending' && canReview()) {
         const row = node('div', 'admin-photo-review-actions');
         row.append(...actions(p)); content.append(row);
+      } else if (p.description) {
+        const description = node('span', 'admin-photo-description', p.description);
+        description.title = p.description;
+        content.append(description);
       }
-      return content;
     }
 
     async function decide(p, status, reason = '') {
@@ -68,7 +70,7 @@ const AdminTrackPhotos = (() => {
         Object.assign(p, {status, reason, revision:p.revision + 1});
         const card = body.querySelector('[data-photo-id="' + CSS.escape(p.id) + '"]');
         const restoreFocus = card.contains(document.activeElement);
-        card.querySelector('figcaption').replaceWith(caption(p));
+        renderPhotoStatus(card, p);
         if (restoreFocus) card.querySelector('.photo-thumb').focus({preventScroll:true});
         message.textContent = '照片' + states[status];
       } catch (error) {
@@ -91,7 +93,7 @@ const AdminTrackPhotos = (() => {
       active = {items, index};
       viewer ||= WorkoutPhotos.viewer();
       viewer.render({url:imageURL(p), title:states[p.status] || '用户随拍',
-        detail:[time(p), p.description, p.reason].filter(Boolean).join(' · '),
+        detail:[time(p), p.description, p.status === 'rejected' && p.reason && '驳回原因：' + p.reason].filter(Boolean).join(' · '),
         index, count:items.length, move:i => preview(items, i), actions:actions(p), busy});
     }
 
@@ -158,7 +160,13 @@ const AdminTrackPhotos = (() => {
       photos.forEach((p, i) => {
         const card = node('figure');
         card.dataset.photoId = p.id;
-        card.append(tile(imageURL(p), '查看第 ' + (i + 1) + ' 张随拍', () => preview(photos, i)), caption(p));
+        const thumb = tile(imageURL(p), '查看第 ' + (i + 1) + ' 张随拍', () => preview(photos, i));
+        const state = node('span', 'admin-photo-state');
+        state.id = 'track-photo-state-' + p.id;
+        thumb.setAttribute('aria-describedby', state.id);
+        thumb.append(state);
+        card.append(thumb, node('figcaption'));
+        renderPhotoStatus(card, p);
         grid.append(card);
       });
       body.replaceChildren(grid);

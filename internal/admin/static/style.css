@@ -340,7 +340,10 @@ table.data.table .btn { white-space: nowrap; }
 .track-results .track-results-table { min-width: 0; margin-bottom: 0; scroll-margin-top: 68px; }
 .track-management table.data th, .track-management table.data td { vertical-align: middle; }
 .track-management .track-title-cell { min-width: 0; max-width: 320px; }
-.track-row-title { display: block; font-size: 14px; font-weight: 600; }
+.track-management tr[data-track-id] { cursor: pointer; }
+.track-management tr[data-track-id]:is(:hover, :focus-within) > td { background: var(--admin-bg-surface-secondary); }
+.track-row-title { display: block; max-width: 100%; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-size: 14px; font-weight: 600; text-align: start; overflow-wrap: anywhere; cursor: pointer; }
+.track-row-title:focus-visible { outline: 2px solid var(--admin-primary); outline-offset: 2px; }
 .track-title-cell .track-id, .track-compact-meta { display: block; color: var(--admin-secondary-color); font-size: 11px; }
 .track-compact-meta { display: none; }
 .track-row-city { display: block; margin-bottom: 2px; }
@@ -585,7 +588,7 @@ table.data td.companion-table-state { padding: 32px 14px; color: var(--admin-sec
   .track-search-actions { grid-column: 1 / -1; }
   .track-compact-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .track-management table.track-results-table.admin-card-table tbody tr {
-    display: grid; grid-template-columns: minmax(0, 1fr) 48px 40px 44px; align-items: center; gap: 6px;
+    display: grid; grid-template-columns: minmax(0, 1fr) 48px 40px; align-items: center; gap: 6px;
     margin: 0; padding: 8px 0; border: 0; border-bottom: 1px solid var(--admin-border-color); border-radius: 0; box-shadow: none;
   }
   .track-management table.track-results-table.admin-card-table td { display: block; min-width: 0; padding: 0; }
@@ -593,7 +596,6 @@ table.data td.companion-table-state { padding: 32px 14px; color: var(--admin-sec
   .track-management table.track-results-table.admin-card-table .track-desktop-meta { display: none; }
   .track-management table.track-results-table.admin-card-table .admin-empty-row { display: block; padding: 16px 0; }
   .track-management .track-results-table .track-shot { width: 48px; height: 36px; }
-  .track-management .track-results-table .track-action-cell .btn { padding-inline: 5px; }
   .admin-toolbar > .btn { flex: 1 1 auto; }
   .feedback-toolbar label { width: auto; align-items: stretch; gap: 4px; }
   table.data.admin-card-table { min-width: 0; border-collapse: separate; border-spacing: 0 10px; background: transparent; }
