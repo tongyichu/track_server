@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -156,7 +157,7 @@ func validateScenicSpotPhotos(photos []models.ScenicSpotPhoto) error {
 	return nil
 }
 
-func (s *ScenicSpotCatalogService) SavePhotos(ctx context.Context, operator, id string, expected int64, photos []models.ScenicSpotPhoto) (*models.ScenicSpot, error) {
+func (s *ScenicSpotCatalogService) SavePhotos(ctx context.Context, operator, id string, expected int64, photos []models.ScenicSpotPhoto, prefix []string) (*models.ScenicSpot, error) {
 	if err := validateScenicSpotPhotos(photos); err != nil {
 		return nil, err
 	}
@@ -172,6 +173,20 @@ func (s *ScenicSpotCatalogService) SavePhotos(ctx context.Context, operator, id 
 		return nil, err
 	}
 	v := *old
+	v.GalleryOrder, err = s.galleryOrder(ctx, id, photos, old.GalleryOrder, prefix)
+	if err != nil {
+		return nil, err
+	}
+	if len(prefix) > 0 {
+		rank := make(map[string]int, len(v.GalleryOrder))
+		for i, key := range v.GalleryOrder {
+			rank[key] = i + 1
+		}
+		sort.SliceStable(photos, func(i, j int) bool {
+			a, b := rank["catalog:"+photos[i].ID], rank["catalog:"+photos[j].ID]
+			return a > 0 && (b == 0 || a < b)
+		})
+	}
 	v.Photos = append([]models.ScenicSpotPhoto(nil), photos...)
 	v.PhotosEdited = true
 	v.Version++
@@ -182,6 +197,48 @@ func (s *ScenicSpotCatalogService) SavePhotos(ctx context.Context, operator, id 
 	}
 	s.audit(ctx, id, "photos_update", operator, "photos updated independently", old.Photos, v.Photos)
 	return &v, nil
+}
+
+// Only the moved prefix is replaced. Unloaded photos keep their relative order.
+func (s *ScenicSpotCatalogService) galleryOrder(ctx context.Context, spot string, photos []models.ScenicSpotPhoto, old, prefix []string) ([]string, error) {
+	directory := map[string]bool{}
+	for _, p := range photos {
+		directory["catalog:"+p.ID] = true
+	}
+	seen := map[string]bool{}
+	var users, order []string
+	for _, key := range prefix {
+		if seen[key] {
+			return nil, invalidScenicSpot("图片顺序重复")
+		}
+		if id, ok := strings.CutPrefix(key, "user:"); ok && photoIDPattern.MatchString(id) {
+			users = append(users, id)
+		} else if !directory[key] {
+			return nil, invalidScenicSpot("图片不在图库中")
+		}
+		seen[key] = true
+		order = append(order, key)
+	}
+	if len(users) > 0 {
+		store, ok := s.tracks.(repository.TrackPhotoRepository)
+		if !ok {
+			return nil, errors.New("photo repository unavailable")
+		}
+		included := true
+		n, err := store.CountPhotos(ctx, repository.PhotoFilter{PhotoIDs: users, Spot: spot, Included: &included, Status: "approved"})
+		if err != nil {
+			return nil, err
+		}
+		if n != int64(len(users)) {
+			return nil, repository.ErrConflict
+		}
+	}
+	for _, key := range old {
+		if !seen[key] && (directory[key] || strings.HasPrefix(key, "user:")) {
+			order = append(order, key)
+		}
+	}
+	return order, nil
 }
 func (s *ScenicSpotCatalogService) List(ctx context.Context, f repository.ScenicSpotListFilter) ([]*models.ScenicSpot, int64, error) {
 	f, err := s.prepareListFilter(ctx, f)
@@ -475,6 +532,7 @@ func (s *ScenicSpotCatalogService) Create(ctx context.Context, operator string, 
 	if err := validateScenicSpot(v); err != nil {
 		return nil, err
 	}
+	v.GalleryOrder = nil
 	v.ID = newScenicID("SCP-")
 	photos, err := s.localizePhotosForWrite(ctx, v.Photos)
 	if err != nil {
@@ -538,6 +596,7 @@ func (s *ScenicSpotCatalogService) Update(ctx context.Context, operator, id stri
 	v.Status = old.Status
 	v.ManualEdited = true
 	v.MergedInto = old.MergedInto
+	v.GalleryOrder = old.GalleryOrder
 	v.PhotosEdited = old.PhotosEdited || !sameScenicPhotoList(v.Photos, old.Photos)
 	v.CreatedAt = old.CreatedAt
 	v.CreatedBy = old.CreatedBy

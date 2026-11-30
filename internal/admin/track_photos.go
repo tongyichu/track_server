@@ -63,7 +63,7 @@ func (h *Handler) serveTrackPhoto(ctx context.Context, c *app.RequestContext, tr
 func (h *Handler) photoReview(ctx context.Context, c *app.RequestContext) {
 	var in service.PhotoDecision
 	raw, err := c.Body()
-	if err != nil || json.Unmarshal(raw, &in) != nil || in.Scenic != nil {
+	if err != nil || json.Unmarshal(raw, &in) != nil || in.Scenic != nil || in.GalleryCaption != nil {
 		c.JSON(400, utils.H{"error": "审核参数无效"})
 		return
 	}

@@ -319,9 +319,7 @@
       openScenicMap();
     }
     $('providerNameHint').textContent='';$('providerCategoryHint').textContent='';$('providerAddressHint').textContent='';$('providerDescriptionHint').textContent='';
-    clearPhotoPreview();
-    if (state.newSpot) photoEditor.load(spot.photos || []);
-    ScenicGallery.open(spot.id, spot.photos, {photoURL, canLeave: canLeavePhotos, focusEditor: focusPhotoEditor});
+    ScenicGallery.open(spot,{api, photoURL, saved:photosSaved, changed:updateSaveButton, formBusy:()=>state.saving});
     captureFormBaseline();
   }
   function resetLocationDraft(spot) {
@@ -415,7 +413,7 @@
   function renderPOIDraft(){const draft=state.poiDraft;if(!draft){$('poiDraftPanel').hidden=true;return;}$('poiDraftPanel').hidden=false;$('poiDraftName').textContent=draft.name||'供应商未提供';$('poiDraftCategory').textContent=draft.category||'供应商未提供';$('poiDraftDescription').textContent=draft.description||'高德未提供简介';$('poiDraftAddress').textContent=draft.address||'未提供';$('poiDraftLocation').textContent=(draft.location?Number(draft.location.lat).toFixed(6)+'，'+Number(draft.location.lng).toFixed(6):'无坐标')+(draft.sourceID?' · '+draft.sourceID:' · 无 POI ID');const panel=$('providerPhotoPanel'),host=$('providerPhotoCandidates');host.replaceChildren();panel.hidden=!draft.photos.length;draft.photos.forEach(photo=>{const card=document.createElement('div');card.className='scenic-provider-photo-card';const image=document.createElement('img');image.loading='lazy';image.src=photo.url;image.alt=photo.title||draft.name||'高德景点图片';const caption=document.createElement('small');caption.textContent=photo.title||'高德景点图片';card.append(image,caption);host.appendChild(card);});$('applyPoiDraftBtn').textContent=draft.photos.length?'一键代入资料及 '+draft.photos.length+' 张图片':'一键代入资料';}
   function selectNearbyPOI(poi){if(!AdminAccess.can('scenic_spots',true))return;if(!poi||!state.poiSearchPoint)return;const id=String(poi.id||poi.uid||poi.pguid||'').trim(),existing=id&&state.list.find(spot=>(spot.sources||[]).some(source=>source.provider==='amap'&&source.provider_id===id&&source.status!=='disabled'));if(existing){toast('这个高德 POI 已在景点目录中：'+(existing.name||existing.id),'warning');return;}state.poiDraft=makePOIDraft(poi);renderPOIDraft();if(!id||!state.placeSearch)return;const selectedID=id;state.placeSearch.getDetails(id,(status,result)=>{if(!state.poiDraft||state.poiDraft.sourceID!==selectedID||status!=='complete')return;const details=result&&result.poiList&&result.poiList.pois&&result.poiList.pois[0];if(!details)return;state.poiDraft=makePOIDraft(details,state.poiDraft);renderPOIDraft();});}
   function selectBaseMapPOI(event){if(!state.newSpot||!event||!event.lnglat)return;const point={lat:Number(event.lnglat.getLat()),lng:Number(event.lnglat.getLng())};if(!Number.isFinite(point.lat)||!Number.isFinite(point.lng))return;const id=String(event.id||'').trim();state.poiSearchPoint=point;state.selectingMapLocation=false;$('coordinateMapCanvas').classList.remove('selecting-location');$('poiCandidatePanel').hidden=false;$('poiCandidateTitle').textContent=id?'正在读取所点击景点资料…':'正在查找附近景点…';$('poiCandidateList').replaceChildren();$('coordinateMapActionHint').textContent='已选中地图景点，资料加载后可在备选区一键代入。';if(!id){searchNearbyPOIs(point.lat,point.lng);return;}loadAMapPlugin('PlaceSearch').then(PlaceSearch=>{if(state.poiSearchPoint!==point)return;if(!state.placeSearch)state.placeSearch=new PlaceSearch({pageSize:10,pageIndex:1,extensions:'all'});state.placeSearch.getDetails(id,(status,result)=>{if(state.poiSearchPoint!==point)return;const poi=status==='complete'&&result&&result.poiList&&result.poiList.pois&&result.poiList.pois[0];if(poi){state.poiDraft=makePOIDraft(poi,{sourceID:id,name:event.name||'',location:point});renderPOIDraft();$('poiCandidateTitle').textContent='地图景点资料已就绪';return;}searchNearbyPOIs(point.lat,point.lng);});}).catch(()=>searchNearbyPOIs(point.lat,point.lng));}
-  function applyPOIDraft(){const draft=state.poiDraft;if(!draft)return;if(draft.sourceID){const existing=state.list.find(spot=>(spot.sources||[]).some(source=>source.provider==='amap'&&source.provider_id===draft.sourceID&&source.status!=='disabled'));if(existing){toast('这个高德 POI 已在景点目录中：'+(existing.name||existing.id),'warning');return;}}$('nameInput').value=draft.name||'';$('categoryInput').value=draft.category||'';$('descriptionInput').value=draft.description||'';$('addressInput').value=draft.address||'';if(draft.location){updateMapMarker(draft.location.lat,draft.location.lng);setPendingCoordinates(draft.location.lat,draft.location.lng);}state.current.sources=draft.sourceID?[{provider:'amap',provider_id:draft.sourceID,status:'active'}]:[];chooseRegionFromAddress({province:draft.province,city:draft.city,district:draft.district}).catch(error=>toast('省市识别失败：'+error.message,'warning'));const existingURLs=new Set(Array.from($('photosBox').querySelectorAll('.scenic-photo-item')).map(card=>card.dataset.url));draft.photos.forEach((photo,index)=>{if(existingURLs.has(photo.url))return;const id='amap-photo-'+Date.now().toString(36)+'-'+index+'-'+Math.random().toString(36).slice(2,7);addPhotoCard({id,url:photo.url,caption:photo.title||'',provider:'amap',source_url:'https://www.amap.com/'});existingURLs.add(photo.url);});if(state.placeSearch)state.placeSearch.clear();state.poiSearchPoint=null;state.poiDraft=null;$('poiCandidatePanel').hidden=true;$('coordinateMapActionHint').textContent=draft.sourceID?'已代入高德景点资料并关联 POI ID。':'已代入景点资料。';updateSaveButton();}
+  function applyPOIDraft(){const draft=state.poiDraft;if(!draft)return;if(draft.sourceID){const existing=state.list.find(spot=>(spot.sources||[]).some(source=>source.provider==='amap'&&source.provider_id===draft.sourceID&&source.status!=='disabled'));if(existing){toast('这个高德 POI 已在景点目录中：'+(existing.name||existing.id),'warning');return;}}$('nameInput').value=draft.name||'';$('categoryInput').value=draft.category||'';$('descriptionInput').value=draft.description||'';$('addressInput').value=draft.address||'';if(draft.location){updateMapMarker(draft.location.lat,draft.location.lng);setPendingCoordinates(draft.location.lat,draft.location.lng);}state.current.sources=draft.sourceID?[{provider:'amap',provider_id:draft.sourceID,status:'active'}]:[];chooseRegionFromAddress({province:draft.province,city:draft.city,district:draft.district}).catch(error=>toast('省市识别失败：'+error.message,'warning'));const existingURLs=new Set(ScenicGallery.photos.map(photo=>photo.url));draft.photos.forEach((photo,index)=>{if(existingURLs.has(photo.url))return;const id='amap-photo-'+Date.now().toString(36)+'-'+index+'-'+Math.random().toString(36).slice(2,7);ScenicGallery.addDraft({id,url:photo.url,caption:photo.title||'',provider:'amap',source_url:'https://www.amap.com/'});existingURLs.add(photo.url);});if(state.placeSearch)state.placeSearch.clear();state.poiSearchPoint=null;state.poiDraft=null;$('poiCandidatePanel').hidden=true;$('coordinateMapActionHint').textContent=draft.sourceID?'已代入高德景点资料并关联 POI ID。':'已代入景点资料。';updateSaveButton();}
   function useClickedMapLocation(){const point=state.poiSearchPoint;if(!point)return;updateMapMarker(point.lat,point.lng);setPendingCoordinates(point.lat,point.lng);state.current.sources=[];state.poiDraft=null;if(state.placeSearch)state.placeSearch.clear();state.poiSearchPoint=null;$('poiCandidatePanel').hidden=true;$('coordinateMapActionHint').textContent='已使用地图坐标；可手动填写景点名称。';reverseGeocode(point.lat,point.lng);}
   function searchNearbyPOIs(lat,lng){if(!AdminAccess.can('scenic_spots',true))return;const point={lat:Number(lat),lng:Number(lng)};state.poiSearchPoint=point;$('poiCandidatePanel').hidden=false;$('poiCandidateTitle').textContent='正在查找附近高德景点…';$('poiCandidateList').replaceChildren();loadAMapPlugin('PlaceSearch').then(PlaceSearch=>{if(!state.map||state.poiSearchPoint!==point)return;if(state.placeSearch)state.placeSearch.clear();state.placeSearch=new PlaceSearch({map:state.map,pageSize:10,pageIndex:1,extensions:'all',type:'110000',autoFitView:false,showCover:false});state.placeSearch.on('markerClick',event=>selectNearbyPOI(event.data));state.placeSearch.searchNearBy('风景名胜',[lng,lat],2000,(status,result)=>{if(state.poiSearchPoint!==point)return;const pois=status==='complete'&&result&&result.poiList&&result.poiList.pois||[];const host=$('poiCandidateList');host.replaceChildren();if(!pois.length){$('poiCandidateTitle').textContent='附近没有匹配的高德景点';return;}$('poiCandidateTitle').textContent='附近高德景点 · '+pois.length+' 个';pois.forEach(poi=>{const button=document.createElement('button');button.type='button';button.className='scenic-poi-item';const info=document.createElement('span'),name=document.createElement('strong'),detail=document.createElement('small');name.textContent=poi.name||'未命名景点';detail.textContent=[poi.type,providerAddress(poi.address)].filter(Boolean).join(' · ');info.append(name,detail);const distance=document.createElement('span');distance.className='scenic-poi-distance';distance.textContent=distanceLabel(poi);button.append(info,distance);button.addEventListener('click',()=>selectNearbyPOI(poi));host.appendChild(button);});});}).catch(error=>{if(state.poiSearchPoint!==point)return;$('poiCandidateTitle').textContent='附近景点查询失败';toast('高德景点查询失败：'+error.message,'warning');});}
   function reverseGeocode(lat, lng) {
@@ -588,7 +586,7 @@
       if (button) { button.disabled = true; button.textContent = '加载中…'; }
       try {
         const spot = await api('/scenic-spots/' + encodeURIComponent(id), { signal: controller.signal });
-        if (controller.signal.aborted || state.saving || photoEditor.busy || !state.newSpot && photoEditor.pending || version !== detailLoadVersion || state.current !== owner) return;
+        if (controller.signal.aborted || state.saving || ScenicGallery.busy || !state.newSpot && ScenicGallery.pending || version !== detailLoadVersion || state.current !== owner) return;
         state.newSpot = false;
         fillForm(spot);
       } catch (error) { if (!controller.signal.aborted && version === detailLoadVersion) toast(error.message, 'danger'); }
@@ -601,61 +599,18 @@
 
   let detailLoadVersion = 0, detailController = null;
 
-  const photoEditor = new AdminPhotoEditor($('photosBox'), {
-    module: 'scenic_spots', label: '景点图片', max: 30, captionMax: 255,
-    saveStatusHost: $('scenicPhotoSaveStatus'),
-    editable: () => AdminAccess.can('scenic_spots', true),
-    ready: () => !!state.current?.id && !state.newSpot,
-    uploadURL: () => state.current?.id ? '/admin/api/scenic-spots/' + encodeURIComponent(state.current.id) + '/photos?draft=1' : null,
-    photoURL,
-    savePhotos: (photos, base, signal) => api('/scenic-spots/' + encodeURIComponent(state.current.id) + '/photos', {
-      method: 'PUT', headers: { 'Content-Type': 'application/json' }, signal,
-      body: JSON.stringify({ expected_version: state.current.version, photos })
-    }),
-    photosFromResult: spot => spot.photos || [],
-    photosSaved: spot => {
-      if (state.current?.id !== spot.id) return;
-      Object.assign(state.current, { photos: spot.photos || [], version: spot.version, manual_edited: spot.manual_edited, updated_at: spot.updated_at, updated_by: spot.updated_by });
-      ScenicGallery.setCatalog(state.current.photos);
-      showEditMode(state.current);
-      const listed = state.list.find(item => item.id === spot.id);
-      if (listed) {
-        listed.photo_count = (spot.photos || []).length;
-        listed.edit_mode = isManual(state.current) ? 'manual' : 'automatic';
-      }
-      loadList();
-    },
-    changed: updateSaveButton,
-    stateChanged: updateSaveButton
-  });
-  function clearPhotoPreview() {
-    photoEditor.dispose();
-    $('photosBox').replaceChildren();
-    $('scenicPhotoSaveStatus').replaceChildren();
-  }
-  function addPhotoCard(photo) {
-    photoEditor.addPhoto(photo);
-    ScenicGallery.setCatalog(photoEditor.photos);
-  }
-  function focusPhotoEditor(target) {
-    if (!$('photosBox').hasChildNodes()) photoEditor.load(state.current.photos || []);
-    if (target === 'upload') {
-      $('photosBox').querySelector('input[type=file]')?.click();
-      return;
-    }
-    if (!target) return;
-    const card = Array.from($('photosBox').querySelectorAll('.scenic-photo-item')).find(item =>
-      item.dataset.url === target.url && (!target.id || item.dataset.photoId === target.id));
-    if (!card) return;
-    card.scrollIntoView({block:'nearest'});
-    const field = card.querySelector('input:not(:disabled), .admin-photo-download:not([hidden])');
-    field?.focus({preventScroll:true});
+  function photosSaved(spot) {
+    if (state.current?.id !== spot.id) return;
+    Object.assign(state.current, {photos:spot.photos || [], gallery_order:spot.gallery_order || [], version:spot.version,
+      manual_edited:spot.manual_edited, photos_edited:spot.photos_edited, updated_at:spot.updated_at, updated_by:spot.updated_by});
+    showEditMode(state.current);
+    loadList();
   }
   function currentPayload() {
     return Object.assign({}, state.current || {}, state.pendingCoordinates || {}, {
       name: $('nameInput').value.trim(), category: $('categoryInput').value.trim(),
       scenic_grade: $('scenicGradeInput').value, address: $('addressInput').value.trim(),
-      description: $('descriptionInput').value.trim(), photos: state.newSpot ? photoEditor.photos : state.current?.photos || []
+      description: $('descriptionInput').value.trim(), photos: state.newSpot ? ScenicGallery.photos : state.current?.photos || []
     });
   }
   function formSnapshot() {
@@ -668,11 +623,11 @@
   }
   function updateSaveButton() {
     const button = $('saveBtn');
-    button.disabled = state.saving || photoEditor.busy || !hasUnsavedForm();
+    button.disabled = state.saving || ScenicGallery.busy || !hasUnsavedForm();
     button.textContent = state.newSpot ? '保存并继续添加图片' : '保存景点资料';
     const remove = $('deleteSpotBtn');
     remove.hidden = state.newSpot || !state.current?.id || state.current.status !== 'active';
-    remove.disabled = state.saving || photoEditor.busy;
+    remove.disabled = state.saving || ScenicGallery.busy;
   }
   function captureFormBaseline() { baselineFormSnapshot = JSON.stringify(formSnapshot()); updateSaveButton(); }
   function hasUnsavedForm() {
@@ -680,8 +635,7 @@
   }
 
   function canLeavePhotos() {
-    if (document.activeElement?.closest('#photosBox')) document.activeElement.blur();
-    if (photoEditor.busy || !state.newSpot && photoEditor.pending) {
+    if (ScenicGallery.busy || !state.newSpot && ScenicGallery.pending) {
       toast('图片尚未保存完成，请等待、重试或放弃本地图片修改。', 'warning'); return false;
     }
     return true;
@@ -690,7 +644,7 @@
   function closeDetail() {
     const modal = $('detailModal'), discard = $('discardScenicDialog');
     if (!modal.open || discard.open || state.saving || !canLeavePhotos()) return;
-    if (hasUnsavedForm() || (state.newSpot && photoEditor.pending)) {
+    if (hasUnsavedForm() || (state.newSpot && ScenicGallery.pending)) {
       discard.returnValue = '';
       discard.showModal();
       return;
@@ -721,13 +675,13 @@
         body: JSON.stringify({ expected_version: state.current.version, spot: currentPayload(), ai_description_task_id:$('descriptionInput').dataset.aiTaskId||undefined })
       });
       state.current = spot; state.newSpot = false;
-      const hasPendingPhotos = photoEditor.pending;
+      const hasPendingPhotos = ScenicGallery.pending;
       if (hasPendingPhotos) {
         releaseScenicMap();
         resetLocationDraft(spot);
         captureFormBaseline();
       }
-      else { clearPhotoPreview(); releaseScenicMap(); $('detailModal').close(); }
+      else { ScenicGallery.close(); releaseScenicMap(); $('detailModal').close(); }
       await Promise.all([loadList(), loadStats()]);
       toast(hasPendingPhotos ? '基本资料已保存，图片修改仍需处理。' : '保存成功', 'success');
     } catch (error) { toast(error.message, 'danger'); }
@@ -736,7 +690,7 @@
 
   async function deleteSpot() {
     const spot = state.current;
-    if (state.saving || photoEditor.busy || state.newSpot || !spot?.id || spot.status !== 'active' || !AdminAccess.can('scenic_spots', true)) return;
+    if (state.saving || ScenicGallery.busy || state.newSpot || !spot?.id || spot.status !== 'active' || !AdminAccess.can('scenic_spots', true)) return;
     const modal = $('detailModal'), scrollTop = $('detailPanel').scrollTop;
     state.saving = true;
     updateSaveButton();
@@ -764,7 +718,7 @@
         modal.close();
         state.current = null;
         baselineFormSnapshot = null;
-        clearPhotoPreview();
+        ScenicGallery.close();
         releaseScenicMap();
       }
       const loadedCount = state.list.length;
@@ -844,7 +798,6 @@
     ScenicGallery.close();
     abortDescriptionGeneration();
     releaseScenicMap();
-    clearPhotoPreview();
     baselineFormSnapshot = null;
   });
   window.addEventListener('pagehide', () => {
@@ -854,10 +807,9 @@
     providerSyncController?.abort();
     abortDescriptionGeneration();
     releaseScenicMap();
-    clearPhotoPreview();
   });
   window.addEventListener('beforeunload', event => {
-    if (state.saving || ($('detailModal').open && (hasUnsavedForm() || photoEditor.pending || photoEditor.busy))) {
+    if (state.saving || ($('detailModal').open && (hasUnsavedForm() || ScenicGallery.pending || ScenicGallery.busy))) {
       event.preventDefault();
       event.returnValue = '';
     }

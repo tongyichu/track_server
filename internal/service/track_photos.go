@@ -103,6 +103,7 @@ func samePhotoCoord(a, b *float64) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 func photoView(p models.TrackPhoto, owner bool) models.TrackPhoto {
+	p.GalleryCaptions = nil
 	p.Digest = ""
 	p.ScenicChoice = ""
 	if p.Status != "rejected" || !owner {
@@ -247,6 +248,7 @@ func (s *TrackPhotoService) Queue(ctx context.Context, status, after string) ([]
 	})
 	for i := range items {
 		items[i].Digest = ""
+		items[i].GalleryCaptions = nil
 		if items[i].Status != "rejected" {
 			items[i].Reason = ""
 		}
@@ -258,10 +260,11 @@ func (s *TrackPhotoService) PendingCount(ctx context.Context) (int64, error) {
 }
 
 type PhotoDecision struct {
-	Revision int64   `json:"revision"`
-	Status   string  `json:"status"`
-	Reason   string  `json:"reason"`
-	Scenic   *string `json:"scenic_choice"`
+	Revision       int64   `json:"revision"`
+	Status         string  `json:"status"`
+	Reason         string  `json:"reason"`
+	Scenic         *string `json:"scenic_choice"`
+	GalleryCaption *string `json:"gallery_caption"`
 }
 
 func (s *TrackPhotoService) Review(ctx context.Context, id string, in PhotoDecision) error {
@@ -285,6 +288,19 @@ func (s *TrackPhotoService) Review(ctx context.Context, id string, in PhotoDecis
 			if link.SpotID != strings.TrimPrefix(choice, "-") {
 				return repository.ErrConflict
 			}
+		}
+		if in.GalleryCaption != nil {
+			text := strings.TrimSpace(*in.GalleryCaption)
+			if utf8.RuneCountInString(text) > 255 || choice == "" || strings.HasPrefix(choice, "-") {
+				return invalidArg("无效的景点图片说明")
+			}
+			// Repository reads may share the stored map in memory; publish only on CAS success.
+			captions := make(map[string]string, len(p.GalleryCaptions)+1)
+			for spot, caption := range p.GalleryCaptions {
+				captions[spot] = caption
+			}
+			captions[choice] = text
+			p.GalleryCaptions = captions
 		}
 		p.ScenicChoice = choice
 	} else {
@@ -359,8 +375,9 @@ type ScenicPhotoItem struct {
 	IsMine   *bool `json:"is_mine,omitempty"`
 }
 type ScenicPhotoPage struct {
-	Items []ScenicPhotoItem `json:"items"`
-	Next  string            `json:"next_cursor,omitempty"`
+	Items          []ScenicPhotoItem `json:"items"`
+	Next           string            `json:"next_cursor,omitempty"`
+	CandidateCount *int64            `json:"candidate_count,omitempty"`
 }
 
 func (s *TrackPhotoService) Scenic(ctx context.Context, id, after string, admin bool, viewer int64) (ScenicPhotoPage, error) {
@@ -373,7 +390,14 @@ func (s *TrackPhotoService) Scenic(ctx context.Context, id, after string, admin 
 }
 
 func (s *TrackPhotoService) AdminScenicSelection(ctx context.Context, id, after string, included bool) (ScenicPhotoPage, error) {
-	return s.scenicPhotos(ctx, id, after, true, 0, &included)
+	page, err := s.scenicPhotos(ctx, id, after, true, 0, &included)
+	if err == nil && after == "" {
+		pending := false
+		var count int64
+		count, err = s.store.CountPhotos(ctx, repository.PhotoFilter{Spot: id, Status: "approved", Included: &pending})
+		page.CandidateCount = &count
+	}
+	return page, err
 }
 
 func (s *TrackPhotoService) scenicPhotos(ctx context.Context, id, after string, admin bool, viewer int64, included *bool) (ScenicPhotoPage, error) {
@@ -386,7 +410,7 @@ func (s *TrackPhotoService) scenicPhotos(ctx context.Context, id, after string, 
 		return out, repository.ErrNotFound
 	}
 	f := repository.PhotoFilter{Status: "approved", After: after, Limit: 25, Spot: id, Included: included}
-	photos, err := s.store.PhotoPage(ctx, f)
+	photos, err := s.orderedScenicPhotos(ctx, f, spot.GalleryOrder)
 	if err != nil {
 		return out, err
 	}
@@ -412,6 +436,9 @@ func (s *TrackPhotoService) scenicPhotos(ctx context.Context, id, after string, 
 	}
 	for _, p := range photos {
 		item := ScenicPhotoItem{TrackPhoto: photoView(p, false), Included: p.ScenicChoice == id}
+		if caption, ok := p.GalleryCaptions[id]; ok {
+			item.Description = caption
+		}
 		if owner, found := owners[p.TrackID]; found {
 			mine := owner == viewer
 			item.IsMine = &mine
@@ -419,4 +446,63 @@ func (s *TrackPhotoService) scenicPhotos(ctx context.Context, id, after string, 
 		out.Items = append(out.Items, item)
 	}
 	return out, nil
+}
+
+// Ranked IDs precede legacy, unranked photos. Both reads apply the same live
+// visibility filter, and the last emitted photo ID remains the page cursor.
+func (s *TrackPhotoService) orderedScenicPhotos(ctx context.Context, f repository.PhotoFilter, order []string) ([]models.TrackPhoto, error) {
+	var ranked []string
+	if f.Included != nil && *f.Included {
+		for _, key := range order {
+			if id, ok := strings.CutPrefix(key, "user:"); ok {
+				ranked = append(ranked, id)
+			}
+		}
+	}
+	if len(ranked) == 0 {
+		return s.store.PhotoPage(ctx, f)
+	}
+	cursor := f.After
+	start := 0
+	if cursor != "" {
+		start = len(ranked)
+		for i, id := range ranked {
+			if id == cursor {
+				start = i + 1
+				cursor = ""
+				break
+			}
+		}
+	}
+	result := make([]models.TrackPhoto, 0, f.Limit)
+	for start < len(ranked) && len(result) < f.Limit {
+		end := min(start+64, len(ranked))
+		part := f
+		part.After = ""
+		part.PhotoIDs = ranked[start:end]
+		part.Limit = end - start
+		rows, err := s.store.PhotoPage(ctx, part)
+		if err != nil {
+			return nil, err
+		}
+		byID := make(map[string]models.TrackPhoto, len(rows))
+		for _, p := range rows {
+			byID[p.ID] = p
+		}
+		for _, id := range part.PhotoIDs {
+			if p, ok := byID[id]; ok {
+				result = append(result, p)
+				if len(result) == f.Limit {
+					return result, nil
+				}
+			}
+		}
+		start = end
+	}
+	f.PhotoIDs = ranked
+	f.ExcludeIDs = true
+	f.After = cursor
+	f.Limit -= len(result)
+	rest, err := s.store.PhotoPage(ctx, f)
+	return append(result, rest...), err
 }

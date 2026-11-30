@@ -83,7 +83,7 @@
 | POST | `/admin/api/regions/photos/pixabay/search` | 地区操作 | 人工查询3张Pixabay候选，24小时缓存，不自动导入；需服务端配置 `PIXABAY_API_KEY` |
 | POST | `/admin/api/regions/:node_id/photos/pixabay/import` | 地区操作 | 按缓存候选ID下载API原始地址，等比缩至960×720以内保存到本站，返回Photo；前端自动PUT保存关联 |
 | POST | `/admin/api/scenic-spots/:spot_id/photos` | 景点操作 | 图片上传；可选 `draft=1` 仅暂存并返回图片，不更新景点版本；省略时保持追加图片并保存 |
-| PUT | `/admin/api/scenic-spots/:spot_id/photos` | 景点操作 | `{expected_version,photos}` 独立保存图片数组，版本CAS，返回景点；高德外链先下载压缩为本站WebP，不重新查询POI或保存未提交文字 |
+| PUT | `/admin/api/scenic-spots/:spot_id/photos` | 景点操作 | `{expected_version,photos,gallery_prefix?}` 按版本独立保存目录图片及混排顺序，返回景点；仅接受当前目录图片和已收录实拍的排序键；高德外链先下载压缩为本站WebP，不重新查询POI或保存未提交文字 |
 | GET | `/admin/api/tracks/:track_id` | 鉴权 | 返回 `{track, user_name, user_id_text, geo?}`：轨迹详情、只读归属用户名、主景点与 GCJ02 简化线；`user_id_text` 保留字符串兼容，新表单不展示或提交 ID/用户名，服务端拒绝变更归属人 |
 | GET | `/admin/api/tracks/:track_id/assets/:asset` | 轨迹查看 | 只读图片与原始文件资源，raw 按附件下载；asset 白名单与错误码见 [资源协议](api/admin-tracks.md#详情资源展示与下载) |
 | GET | `/admin/api/tracks/:track_id/photos` | 轨迹查看 | 该轨迹的用户随拍、审核状态及地图坐标 |
@@ -118,9 +118,9 @@
 | GET | `/admin/api/track-photos` | 内容审核查看 | 按状态分页，每页五条轨迹 |
 | GET | `/admin/api/track-photos/:id/image` | 内容审核查看 | 受保护 JPEG |
 | POST | `/admin/api/track-photos/:id/review` | 内容审核操作 | 按照片版本通过、驳回或撤销通过 |
-| GET | `/admin/api/scenic-spots/:spot_id/user-photos` | 景点查看 | 默认返回已通过实拍及收录状态。selection=included 只取已收录，selection=candidates 只取待选，均按筛选结果分页。原 included=1 继续用于已公开景点的收录列表 |
+| GET | `/admin/api/scenic-spots/:spot_id/user-photos` | 景点查看 | 默认返回已通过实拍及收录状态。selection=included 只取已收录，selection=candidates 只取待选，均按筛选结果分页。首屏返回 candidate_count（整个景点的待选总数），照片提供 size_bytes。原 included=1 继续用于已公开景点的收录列表 |
 | GET | `/admin/api/scenic-spots/:spot_id/user-photos/:id/image` | 景点查看 | 验证景点关联与公开状态后读取图片 |
-| POST | `/admin/api/scenic-spots/:spot_id/user-photos/:id` | 景点操作 | 按照片版本收录或移出 |
+| POST | `/admin/api/scenic-spots/:spot_id/user-photos/:id` | 景点操作 | 按照片版本收录或下架，收录或更新展示说明可带 gallery_caption（最多255字，可清空） |
 | GET | `/admin/api/track-submissions` | 鉴权 | 按状态、难度、风险、运动类型、用户和待审时长筛选，支持最早优先及时间/编号游标翻页 |
 | GET | `/admin/api/track-submissions/:submission_id` | 鉴权 | 投稿、轨迹、审核流水及展示元数据；所有状态由当前页详情弹窗展示，见 [投稿接口](api/track-submission.md#7-管理后台审核) |
 | POST | `/admin/api/track-submissions/:submission_id/review` | 鉴权 | 按 expected_revision 通过或驳回投稿 |

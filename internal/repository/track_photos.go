@@ -37,8 +37,11 @@ type PhotoFilter struct {
 	Limit         int
 	Spot          string
 	Included      *bool
+	PhotoIDs      []string
+	ExcludeIDs    bool
 }
 type TrackPhotoRepository interface {
+	CountPhotos(context.Context, PhotoFilter) (int64, error)
 	PendingPhotos(context.Context) (int64, error)
 	ReviewTrackIDs(context.Context, string, string, int) ([]string, error)
 	InsertPhoto(context.Context, models.TrackPhoto, []byte) error
@@ -179,6 +182,27 @@ func (r *InMemoryTrackRepository) PhotoPage(_ context.Context, f PhotoFilter) ([
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	out := []models.TrackPhoto{}
+	r.eachPhoto(f, func(p models.TrackPhoto) { out = append(out, p) })
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	if len(out) > f.Limit {
+		out = out[:f.Limit]
+	}
+	return out, nil
+}
+func (r *InMemoryTrackRepository) CountPhotos(_ context.Context, f PhotoFilter) (int64, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	var n int64
+	r.eachPhoto(f, func(models.TrackPhoto) { n++ })
+	return n, nil
+}
+
+// Caller holds the track repository lock.
+func (r *InMemoryTrackRepository) eachPhoto(f PhotoFilter, visit func(models.TrackPhoto)) {
+	ids := make(map[string]bool, len(f.PhotoIDs))
+	for _, id := range f.PhotoIDs {
+		ids[id] = true
+	}
 	tracks := map[string]bool{}
 	for _, id := range f.TrackIDs {
 		tracks[id] = true
@@ -204,13 +228,14 @@ func (r *InMemoryTrackRepository) PhotoPage(_ context.Context, f PhotoFilter) ([
 		if p.ID <= f.After || p.Status == "removed" || f.TrackIDs != nil && !tracks[p.TrackID] || f.Status != "" && p.Status != f.Status {
 			continue
 		}
-		out = append(out, p)
+		if len(ids) > 0 && ids[p.ID] == f.ExcludeIDs {
+			continue
+		}
+		if f.Spot != "" {
+			p.SizeBytes = int64(len(v.jpeg))
+		}
+		visit(p)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
-	if len(out) > f.Limit {
-		out = out[:f.Limit]
-	}
-	return out, nil
 }
 func (r *InMemoryTrackRepository) UpdatePhoto(_ context.Context, p models.TrackPhoto, old int64) error {
 	r.mu.Lock()
@@ -257,7 +282,34 @@ func (r *MySQLTrackRepository) ReadPhoto(ctx context.Context, id string, media b
 }
 func (r *MySQLTrackRepository) PhotoPage(ctx context.Context, f PhotoFilter) ([]models.TrackPhoto, error) {
 	out := []models.TrackPhoto{}
-	q := "SELECT metadata FROM track_photos WHERE id>? AND slot IS NOT NULL AND " + photoSourceAvailable
+	where, args := photoWhere(f)
+	cols := "metadata,0"
+	if f.Spot != "" {
+		cols = "metadata,COALESCE(OCTET_LENGTH(jpeg),0)"
+	}
+	q := "SELECT " + cols + where
+	rows, err := r.db.QueryContext(ctx, q+" ORDER BY id LIMIT ?", append(args, f.Limit)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var meta []byte
+		var p models.TrackPhoto
+		var size int64
+		if err = rows.Scan(&meta, &size); err != nil {
+			return nil, err
+		}
+		if err = json.Unmarshal(meta, &p); err != nil {
+			return nil, err
+		}
+		p.SizeBytes = size
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+func photoWhere(f PhotoFilter) (string, []any) {
+	q := " FROM track_photos WHERE id>? AND slot IS NOT NULL AND " + photoSourceAvailable
 	args := []any{f.After}
 	if f.Status != "" {
 		q += " AND status=?"
@@ -265,7 +317,7 @@ func (r *MySQLTrackRepository) PhotoPage(ctx context.Context, f PhotoFilter) ([]
 	}
 	if f.TrackIDs != nil {
 		if len(f.TrackIDs) == 0 {
-			return out, nil
+			return " FROM track_photos WHERE 1=0", nil
 		}
 		q += " AND track_id IN (" + strings.TrimRight(strings.Repeat("?,", len(f.TrackIDs)), ",") + ")"
 		for _, id := range f.TrackIDs {
@@ -285,23 +337,24 @@ func (r *MySQLTrackRepository) PhotoPage(ctx context.Context, f PhotoFilter) ([]
 			args = append(args, f.Spot)
 		}
 	}
-	rows, err := r.db.QueryContext(ctx, q+" ORDER BY id LIMIT ?", append(args, f.Limit)...)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var meta []byte
-		var p models.TrackPhoto
-		if err = rows.Scan(&meta); err != nil {
-			return nil, err
+	if len(f.PhotoIDs) > 0 {
+		if f.ExcludeIDs {
+			q += " AND id NOT IN ("
+		} else {
+			q += " AND id IN ("
 		}
-		if err = json.Unmarshal(meta, &p); err != nil {
-			return nil, err
+		q += strings.TrimRight(strings.Repeat("?,", len(f.PhotoIDs)), ",") + ")"
+		for _, id := range f.PhotoIDs {
+			args = append(args, id)
 		}
-		out = append(out, p)
 	}
-	return out, rows.Err()
+	return q, args
+}
+func (r *MySQLTrackRepository) CountPhotos(ctx context.Context, f PhotoFilter) (int64, error) {
+	where, args := photoWhere(f)
+	var n int64
+	err := r.db.QueryRowContext(ctx, "SELECT COUNT(*)"+where, args...).Scan(&n)
+	return n, err
 }
 func (r *MySQLTrackRepository) UpdatePhoto(ctx context.Context, p models.TrackPhoto, old int64) error {
 	meta, err := json.Marshal(p)
@@ -357,8 +410,11 @@ func (r *MongoTrackRepository) ReadPhoto(ctx context.Context, id string, media b
 	return v.TrackPhoto, v.JPEG, err
 }
 func (r *MongoTrackRepository) photoPipeline(filter bson.M, f PhotoFilter) []bson.M {
-	pipeline := []bson.M{{"$match": filter}, {"$project": bson.M{"jpeg": 0}}, {"$sort": bson.M{"_id": 1}},
-		{"$lookup": bson.M{"from": r.collection.Name(), "localField": "track_id", "foreignField": "_id", "as": "parent"}}}
+	pipeline := []bson.M{{"$match": filter}, {"$project": bson.M{"jpeg": 0}}}
+	if f.Limit > 0 {
+		pipeline = append(pipeline, bson.M{"$sort": bson.M{"_id": 1}})
+	}
+	pipeline = append(pipeline, bson.M{"$lookup": bson.M{"from": r.collection.Name(), "localField": "track_id", "foreignField": "_id", "as": "parent"}})
 	parent := bson.M{"parent.0": bson.M{"$exists": true}, "parent.status": bson.M{"$ne": models.TrackStatusDeleted}}
 	if f.Spot != "" {
 		parent["parent.status"] = models.TrackStatusNormal
@@ -379,14 +435,18 @@ func (r *MongoTrackRepository) photoPipeline(filter bson.M, f PhotoFilter) []bso
 	return pipeline
 }
 func (r *MongoTrackRepository) PhotoPage(ctx context.Context, f PhotoFilter) ([]models.TrackPhoto, error) {
-	q := bson.M{"_id": bson.M{"$gt": f.After}, "slot": bson.M{"$exists": true}}
-	if f.Status != "" {
-		q["status"] = f.Status
-	}
-	if f.TrackIDs != nil {
-		q["track_id"] = bson.M{"$in": f.TrackIDs}
-	}
+	q := mongoPhotoFilter(f)
 	pipeline := append(r.photoPipeline(q, f), bson.M{"$limit": f.Limit}, bson.M{"$project": bson.M{"parent": 0, "link": 0}})
+	if f.Spot != "" {
+		// Measure only the returned page. Never carry JPEGs through track/link lookups.
+		pipeline = append(pipeline, bson.M{"$lookup": bson.M{
+			"from": r.photosCollection().Name(), "let": bson.M{"id": "$_id"}, "as": "file",
+			"pipeline": bson.A{
+				bson.M{"$match": bson.M{"$expr": bson.M{"$eq": bson.A{"$_id", "$$id"}}}},
+				bson.M{"$project": bson.M{"_id": 0, "bytes": bson.M{"$binarySize": "$jpeg"}}},
+			},
+		}}, bson.M{"$set": bson.M{"size_bytes": bson.M{"$arrayElemAt": bson.A{"$file.bytes", 0}}}}, bson.M{"$project": bson.M{"file": 0}})
+	}
 	cur, err := r.photosCollection().Aggregate(ctx, pipeline)
 	if err != nil {
 		return nil, err
@@ -396,11 +456,49 @@ func (r *MongoTrackRepository) PhotoPage(ctx context.Context, f PhotoFilter) ([]
 	err = cur.All(ctx, &out)
 	return out, err
 }
+func mongoPhotoFilter(f PhotoFilter) bson.M {
+	q := bson.M{"_id": bson.M{"$gt": f.After}, "slot": bson.M{"$exists": true}}
+	if f.Status != "" {
+		q["status"] = f.Status
+	}
+	if f.TrackIDs != nil {
+		q["track_id"] = bson.M{"$in": f.TrackIDs}
+	}
+	if len(f.PhotoIDs) > 0 {
+		ids := q["_id"].(bson.M)
+		if f.ExcludeIDs {
+			ids["$nin"] = f.PhotoIDs
+		} else {
+			ids["$in"] = f.PhotoIDs
+		}
+	}
+	return q
+}
+func (r *MongoTrackRepository) CountPhotos(ctx context.Context, f PhotoFilter) (int64, error) {
+	f.Limit = 0
+	stages := append(r.photoPipeline(mongoPhotoFilter(f), f), bson.M{"$count": "n"})
+	cur, err := r.photosCollection().Aggregate(ctx, stages)
+	if err != nil {
+		return 0, err
+	}
+	defer cur.Close(ctx)
+	if !cur.Next(ctx) {
+		return 0, cur.Err()
+	}
+	var result struct {
+		N int64 `bson:"n"`
+	}
+	err = cur.Decode(&result)
+	return result.N, err
+}
 func (r *MongoTrackRepository) UpdatePhoto(ctx context.Context, p models.TrackPhoto, old int64) error {
 	fields := bson.M{"status": p.Status, "reason": p.Reason, "revision": p.Revision, "scenic_choice": p.ScenicChoice}
+	if len(p.GalleryCaptions) > 0 && p.Status != "removed" {
+		fields["gallery_captions"] = p.GalleryCaptions
+	}
 	update := bson.M{"$set": fields}
 	if p.Status == "removed" {
-		update["$unset"] = bson.M{"slot": "", "jpeg": "", "latitude": "", "longitude": "", "digest": "", "description": ""}
+		update["$unset"] = bson.M{"slot": "", "jpeg": "", "latitude": "", "longitude": "", "digest": "", "description": "", "gallery_captions": ""}
 		fields["taken_at_ms"] = int64(0)
 	}
 	res, err := r.photosCollection().UpdateOne(ctx, bson.M{"_id": p.ID, "revision": old}, update)

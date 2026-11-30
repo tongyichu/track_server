@@ -183,9 +183,9 @@
 | 查看省市/景点本站图片尺寸和文件大小 | GET | `/admin/api/static/*filepath?photo_info=1` | 对应模块查看 | [后台资源接口](../admin-routes.md#图片文件信息) |
 | 人工查询3张Pixabay图片候选 | POST | `/admin/api/regions/photos/pixabay/search` | 地区操作 | [regions.md](regions.md#pixabay-人工选图) |
 | 导入Pixabay图片文件（前端自动PUT关联） | POST | `/admin/api/regions/:node_id/photos/pixabay/import` | 地区操作 | [regions.md](regions.md#pixabay-人工选图) |
-| 景点实拍图库与候选分页 | GET | `/admin/api/scenic-spots/:spot_id/user-photos` | 景点查看，selection=included 或 candidates，见[后台路由](../admin-routes.md) |
+| 景点实拍图库与候选分页 | GET | `/admin/api/scenic-spots/:spot_id/user-photos` | 景点查看，selection=included 或 candidates，首屏含候选总数，见[后台路由](../admin-routes.md) |
 | 上传景点图片文件 | POST | `/admin/api/scenic-spots/:spot_id/photos` | 景点操作 | 可选 `draft=1` 仅暂存；省略时追加并保存，见 [后台路由](../admin-routes.md) |
-| 自动保存景点图片关联、说明和顺序 | PUT | `/admin/api/scenic-spots/:spot_id/photos` | 景点操作 | 独立图片数组及expected_version，高德外链先压缩为本站WebP，见 [后台路由](../admin-routes.md) |
+| 自动保存景点图片关联、说明和顺序 | PUT | `/admin/api/scenic-spots/:spot_id/photos` | 景点操作 | 独立图片数组、expected_version 和可选混排前缀 gallery_prefix，高德外链先压缩为本站WebP，见 [后台路由](../admin-routes.md) |
 | 新增后台账号 | POST | `/admin/api/accounts` | 管理员 session | [admin-accounts.md](admin-accounts.md) |
 | 调整身份、状态与页面权限 | PUT | `/admin/api/accounts/:username` | 管理员 session | [admin-accounts.md](admin-accounts.md) |
 | 迁移期应急重置后台密码 | POST | `/admin/api/accounts/:username/reset-password` | 管理员 session，且目标未验证邮箱/旧入口未关闭 | [admin-accounts.md](admin-accounts.md) |
