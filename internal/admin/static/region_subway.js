@@ -16,17 +16,20 @@
   let session;
   let paths = [];
   let grouped = new Map();
+  let networkStations = new Map();
   let stations = [];
   let selection = null;
   let stationButtons = new Map();
-  let map, amap, mapScale, selectionMarker;
+  let map, amap, mapScale, selectionMarker, stationPopup;
   let routeOverlays = [];
   let stationMarkers = [];
   let stationMarkersVisible = false;
   let stationFrame = 0;
+  let stationFocusFrame = 0;
   let mapLoading = false;
 
   const routeKey = route => route.network ? route.network + " / " + route.name : route.name;
+  const stationKey = (route, name) => (route.network || '') + '/' + name;
 
   function selectedRoute() {
     return grouped.get(lineSelect.value)?.[Number(directionSelect.value) || 0];
@@ -36,15 +39,47 @@
     if (map && routeOverlays.length) map.setFitView(routeOverlays, true, [32, 36, 36, 36], 16);
   }
 
+  function scaleDistance() {
+    const parts = String(mapScale?.getScaleText?.() || '').match(/([\d.,]+)\s*(km|m\b|千米|公里|米)/i);
+    return parts ? Number(parts[1].replaceAll(',', '')) * (/^(km|千米|公里)$/i.test(parts[2]) ? 1000 : 1) : 0;
+  }
+
+  function focusStation(station, showPopup) {
+    const target = 2000;
+    const resolution = map.getResolution(new amap.LngLat(...station.point));
+    let zoom = resolution > 0 ? map.getZoom() + Math.log2(resolution * 100 / target) : 12;
+    let far = zoom - 2, near = zoom + 2, attempts = 0;
+    stationPopup?.close();
+
+    function adjust() {
+      stationFocusFrame = 0;
+      if (!map || selection !== station) return;
+      const distance = scaleDistance();
+      if (!distance || distance === target || ++attempts === 6) {
+        showPopup();
+        return;
+      }
+      // The scale control rounds its label, so refine the resolution-based starting zoom.
+      if (distance > target) far = zoom;
+      else near = zoom;
+      zoom = (far + near) / 2;
+      recenter();
+    }
+
+    function recenter() {
+      map.setZoomAndCenter(zoom, station.point, true);
+      stationFocusFrame = requestAnimationFrame(adjust);
+    }
+
+    recenter();
+  }
+
   function updateStationMarkers() {
     if (stationFrame) return;
     stationFrame = requestAnimationFrame(() => {
       stationFrame = 0;
       if (!map) return;
-      const scale = String(mapScale?.getScaleText?.() || '').match(/([\d.,]+)\s*(km|m\b|千米|公里|米)/i);
-      const distance = scale
-        ? Number(scale[1].replaceAll(',', '')) * (/^(km|千米|公里)$/i.test(scale[2]) ? 1000 : 1)
-        : map.getResolution() * 100;
+      const distance = scaleDistance() || map.getResolution() * 100;
       const visible = distance > 0 && distance <= 5000;
       if (visible === stationMarkersVisible) return;
       stationMarkersVisible = visible;
@@ -68,6 +103,8 @@
   }
 
   function selectStation(station, focusMap = true) {
+    cancelAnimationFrame(stationFocusFrame);
+    stationFocusFrame = 0;
     if (selection) stationButtons.get(selection.key)?.setAttribute('aria-pressed', 'false');
     selection = station;
     const button = stationButtons.get(station.key);
@@ -83,11 +120,31 @@
     } else {
       selectionMarker.setCenter(station.point);
     }
-    if (focusMap) map.setZoomAndCenter(Math.max(map.getZoom(), 15), station.point);
+    if (focusMap) focusStation(station, () => openStationPopup(station));
+    else openStationPopup(station);
+  }
+
+  function openStationPopup(station) {
+    const popup = document.createElement('div');
+    popup.className = 'region-subway-station-popup';
+    const name = document.createElement('strong');
+    name.textContent = station.name;
+    const lines = document.createElement('span');
+    lines.textContent = [...station.lines].sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true })).join(' · ');
+    popup.append(name, lines);
+    if (stationPopup) {
+      stationPopup.setContent(popup);
+    } else {
+      stationPopup = new amap.InfoWindow({ isCustom: true, autoMove: true, offset: new amap.Pixel(0, -17), content: popup });
+    }
+    stationPopup.open(map, station.point);
   }
 
   function drawMap() {
     if (!map) return;
+    cancelAnimationFrame(stationFocusFrame);
+    stationFocusFrame = 0;
+    stationPopup?.close();
     const oldOverlays = stationMarkersVisible ? [...routeOverlays, ...stationMarkers] : [...routeOverlays];
     if (selectionMarker) oldOverlays.push(selectionMarker);
     if (oldOverlays.length) map.remove(oldOverlays);
@@ -104,15 +161,15 @@
     map.add(routeOverlays);
     fitMap();
     updateStationMarkers();
-    if (selection) selectStation(selection, false);
+    if (selection) selectStation(selection);
   }
 
   function renderStations() {
     const route = selectedRoute();
-    const stops = route?.stops || [...new Map(paths.flatMap(path =>
-      path.stops.map(stop => [(path.network || '') + '/' + stop[0], stop]))).values()]
-      .sort((a, b) => a[0].localeCompare(b[0], 'zh-CN'));
-    stations = stops.map(([name, lng, lat], index) => ({ key: index, name, point: [lng, lat] }));
+    const stops = route ? route.stops.map(([name, lng, lat]) => ({
+      name, point: [lng, lat], lines: networkStations.get(stationKey(route, name)).lines
+    })) : [...networkStations.values()].sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'));
+    stations = stops.map((stop, key) => ({ ...stop, key }));
     selection = null;
     byId('regionSubwayStationCount').textContent = stations.length + (route ? ' 个停靠点' : ' 个站点');
     stationButtons = new Map();
@@ -172,8 +229,9 @@
       mapFeedback.hidden = true;
     } catch (error) {
       if (session !== active || error.name === 'AbortError') return;
+      stationPopup?.close();
       map?.destroy();
-      map = mapScale = null;
+      map = mapScale = stationPopup = null;
       mapHost.replaceChildren();
       mapStatus.textContent = error.message || '地图暂时无法加载';
       retryMap.hidden = false;
@@ -192,10 +250,16 @@
     const savedLine = lineSelect.value, savedRelation = selectedRoute()?.relation;
     paths = data.paths;
     grouped = new Map();
+    networkStations = new Map();
     for (const route of paths) {
       const key = routeKey(route);
       if (!grouped.has(key)) grouped.set(key, []);
       grouped.get(key).push(route);
+      for (const [name, lng, lat] of route.stops) {
+        const id = stationKey(route, name);
+        if (!networkStations.has(id)) networkStations.set(id, { name, point: [lng, lat], lines: new Set() });
+        networkStations.get(id).lines.add(route.name);
+      }
     }
     lineSelect.replaceChildren(new Option('全部线路（' + grouped.size + '）', ''),
       ...[...grouped.keys()].sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true }))
@@ -255,15 +319,18 @@
   dialog.addEventListener('close', () => {
     session?.controller.abort();
     session = null;
+    stationPopup?.close();
     map?.destroy();
     cancelAnimationFrame(stationFrame);
-    stationFrame = 0;
+    cancelAnimationFrame(stationFocusFrame);
+    stationFrame = stationFocusFrame = 0;
     stationMarkersVisible = false;
-    map = amap = mapScale = selectionMarker = null;
+    map = amap = mapScale = selectionMarker = stationPopup = null;
     routeOverlays = stationMarkers = [];
     mapLoading = false;
     paths = stations = [];
     grouped.clear();
+    networkStations.clear();
     stationButtons.clear();
     byId('regionSubwayStops').replaceChildren();
     lineSelect.replaceChildren();
