@@ -22,13 +22,6 @@ var (
 	ErrIncomplete  = errors.New("subway source is older or incomplete")
 )
 
-var citySources = map[string]struct{ network, routeFilter string }{
-	"cn:110000": {"北京地铁", `[route~"^(subway|light_rail)$"]`},
-	"cn:330100": {"杭州地铁", `["route"="subway"]`},
-	"cn:610100": {"西安地铁", `["route"="subway"]`},
-	"cn:510100": {"成都地铁", `["route"="subway"]`},
-}
-
 type Store struct {
 	dir     string
 	client  *http.Client
@@ -80,7 +73,7 @@ func (s *Store) Refresh(ctx context.Context, region string) (Update, error) {
 	if err := json.Unmarshal(previousBytes, &previous); err != nil {
 		return Update{}, err
 	}
-	source, err := s.fetch(ctx, city.network, city.routeFilter, previous.Version)
+	source, err := s.fetch(ctx, city.query(), previous.Version)
 	if err != nil {
 		return Update{}, err
 	}
@@ -139,8 +132,7 @@ func decodeSource(data []byte) (sourceData, error) {
 	return source, nil
 }
 
-func (s *Store) fetch(ctx context.Context, network, routeFilter string, currentVersion time.Time) (sourceData, error) {
-	query := fmt.Sprintf(`[out:json][timeout:32];relation%s["network"="%s"];(._;>;);out body;`, routeFilter, network)
+func (s *Store) fetch(ctx context.Context, query string, currentVersion time.Time) (sourceData, error) {
 	var latest sourceData
 	var lastError error
 	for _, endpoint := range []string{
@@ -217,9 +209,9 @@ func (s *Store) save(region string, data []byte) error {
 func size(network Network) (map[string]bool, map[string]bool) {
 	lines, stations := make(map[string]bool), make(map[string]bool)
 	for _, path := range network.Paths {
-		lines[path.Name] = true
+		lines[path.Network+"\x00"+path.Name] = true
 		for _, stop := range path.Stops {
-			stations[stop.Name] = true
+			stations[path.Network+"\x00"+stop.Name] = true
 		}
 	}
 	return lines, stations

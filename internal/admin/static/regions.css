@@ -24,7 +24,10 @@
 .region-country-add:hover { background:var(--admin-bg-surface-secondary); }
 .region-country-add:disabled { opacity:.5; cursor:default; }
 
-.region-tree-actions { margin-bottom:8px; }
+.region-tree-actions { display:flex; align-items:center; gap:8px; margin-bottom:8px; }
+.region-tree-actions .form-control { min-width:0; flex:1; }
+.region-subway-filter { display:inline-flex; align-items:center; gap:5px; flex:none; white-space:nowrap; margin:0; font-size:12px; cursor:pointer; }
+.region-subway-filter input { margin:0; }
 .region-tree-notes { display:flex; gap:8px; flex-wrap:wrap; color:var(--admin-secondary-color); font-size:12px; }
 .region-tree-notes:not(:has(span:not(:empty))) { display:none; }
 .region-tree-notes:has(span:not(:empty)) { margin-bottom:8px; }
@@ -132,10 +135,14 @@
 .region-subway-stations p { margin:0 0 6px; }
 .region-subway-stations ol { margin:0; padding-inline-start:26px; }
 .region-subway-stations li { padding:1px 4px 1px 0; }
-.region-subway-stations button { width:100%; padding:5px 8px; text-align:start; color:inherit; background:transparent; border:0; border-radius:5px; }
-.region-subway-stations button:hover { background:var(--admin-bg-surface-secondary); }
-.region-subway-stations button[aria-pressed="true"] { background:var(--admin-bg-surface-secondary); font-weight:600; box-shadow:inset 3px 0 currentColor; }
-.region-subway-source { display:flex; flex-wrap:wrap; gap:8px 16px; margin-top:12px; color:var(--admin-secondary-color); font-size:12px; }
+.region-subway-stations button { width:100%; padding:5px 8px; text-align:start; color:var(--admin-body-color); background:transparent; border:0; border-radius:5px; cursor:pointer; }
+.region-subway-stations button:is(:hover, :focus-visible) { color:var(--admin-body-color); background:var(--admin-primary-lt); }
+.region-subway-stations button[aria-pressed="true"] { color:var(--admin-primary-fg); background:var(--admin-primary); font-weight:600; }
+.region-subway-source { display:flex; align-items:center; flex-wrap:wrap; gap:4px 16px; margin-top:10px; color:var(--admin-secondary-color); font-size:12px; }
+.region-subway-version { display:inline-flex; align-items:center; gap:4px; }
+.region-subway-refresh.btn { display:grid; place-items:center; width:28px; min-height:28px; padding:0; color:var(--admin-secondary-color); }
+.region-subway-refresh.btn:is(:hover, :focus-visible) { color:var(--admin-body-color); }
+#regionSubwayRefreshStatus:empty { display:none; }
 @media (max-width:560px) {
   .region-subway-content { grid-template-columns:1fr; }
   .region-subway-stations { max-height:160px; }

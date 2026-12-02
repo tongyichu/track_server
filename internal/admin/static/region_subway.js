@@ -11,6 +11,7 @@
   const mapStatus = byId('regionSubwayMapStatus');
   const retryMap = byId('regionSubwayMapRetry');
   const refreshButton = byId('regionSubwayRefresh');
+  const refreshStatus = byId('regionSubwayRefreshStatus');
   const colors = ['#2563eb', '#b54708', '#087e67', '#974b9e', '#be3455', '#396896'];
   let session;
   let paths = [];
@@ -18,10 +19,14 @@
   let stations = [];
   let selection = null;
   let stationButtons = new Map();
-  let map, amap, selectionMarker;
+  let map, amap, mapScale, selectionMarker;
   let routeOverlays = [];
   let stationMarkers = [];
+  let stationMarkersVisible = false;
+  let stationFrame = 0;
   let mapLoading = false;
+
+  const routeKey = route => route.network ? route.network + " / " + route.name : route.name;
 
   function selectedRoute() {
     return grouped.get(lineSelect.value)?.[Number(directionSelect.value) || 0];
@@ -29,6 +34,37 @@
 
   function fitMap() {
     if (map && routeOverlays.length) map.setFitView(routeOverlays, true, [32, 36, 36, 36], 16);
+  }
+
+  function updateStationMarkers() {
+    if (stationFrame) return;
+    stationFrame = requestAnimationFrame(() => {
+      stationFrame = 0;
+      if (!map) return;
+      const scale = String(mapScale?.getScaleText?.() || '').match(/([\d.,]+)\s*(km|m\b|千米|公里|米)/i);
+      const distance = scale
+        ? Number(scale[1].replaceAll(',', '')) * (/^(km|千米|公里)$/i.test(scale[2]) ? 1000 : 1)
+        : map.getResolution() * 100;
+      const visible = distance > 0 && distance <= 5000;
+      if (visible === stationMarkersVisible) return;
+      stationMarkersVisible = visible;
+      if (!visible) {
+        map.remove(stationMarkers);
+        return;
+      }
+      if (!stationMarkers.length) {
+        const radius = selectedRoute() ? 4 : 3;
+        stationMarkers = stations.map(station => {
+          const marker = new amap.CircleMarker({
+            center: station.point, radius, fillColor: '#ffffff', fillOpacity: 1,
+            strokeColor: '#425674', strokeWeight: 1.5, strokeOpacity: 1, zIndex: 90
+          });
+          marker.on('click', () => selectStation(station, false));
+          return marker;
+        });
+      }
+      map.add(stationMarkers);
+    });
   }
 
   function selectStation(station, focusMap = true) {
@@ -52,33 +88,29 @@
 
   function drawMap() {
     if (!map) return;
-    const oldOverlays = [...routeOverlays, ...stationMarkers];
+    const oldOverlays = stationMarkersVisible ? [...routeOverlays, ...stationMarkers] : [...routeOverlays];
     if (selectionMarker) oldOverlays.push(selectionMarker);
     if (oldOverlays.length) map.remove(oldOverlays);
+    stationMarkers = [];
+    stationMarkersVisible = false;
     selectionMarker = null;
     const route = selectedRoute();
     const names = [...grouped.keys()];
     routeOverlays = (route ? [route] : paths).map(path => new amap.Polyline({
-      path: path.shape, strokeColor: colors[names.indexOf(path.name) % colors.length],
+      path: path.shape, strokeColor: colors[names.indexOf(routeKey(path)) % colors.length],
       strokeWeight: route ? 5 : 3, strokeOpacity: route ? 0.98 : 0.78,
       lineJoin: 'round', lineCap: 'round', zIndex: 70
     }));
-    stationMarkers = stations.map(station => {
-      const marker = new amap.CircleMarker({
-        center: station.point, radius: route ? 4 : 3, fillColor: '#ffffff', fillOpacity: 1,
-        strokeColor: '#425674', strokeWeight: 1.5, strokeOpacity: 1, zIndex: 90
-      });
-      marker.on('click', () => selectStation(station, false));
-      return marker;
-    });
-    map.add([...routeOverlays, ...stationMarkers]);
+    map.add(routeOverlays);
     fitMap();
+    updateStationMarkers();
     if (selection) selectStation(selection, false);
   }
 
   function renderStations() {
     const route = selectedRoute();
-    const stops = route?.stops || [...new Map(paths.flatMap(path => path.stops).map(stop => [stop[0], stop])).values()]
+    const stops = route?.stops || [...new Map(paths.flatMap(path =>
+      path.stops.map(stop => [(path.network || '') + '/' + stop[0], stop]))).values()]
       .sort((a, b) => a[0].localeCompare(b[0], 'zh-CN'));
     stations = stops.map(([name, lng, lat], index) => ({ key: index, name, point: [lng, lat] }));
     selection = null;
@@ -130,14 +162,18 @@
         center: paths[0].shape[0], zoom: 11, resizeEnable: true,
         dragEnable: true, zoomEnable: true, scrollWheel: true, touchZoom: true
       });
-      if (amap.Scale) map.addControl(new amap.Scale());
+      if (amap.Scale) {
+        mapScale = new amap.Scale();
+        map.addControl(mapScale);
+      }
+      ['complete', 'zoomchange', 'zoomend', 'moveend'].forEach(event => map.on(event, updateStationMarkers));
       drawMap();
       byId('regionSubwayMapControls').hidden = false;
       mapFeedback.hidden = true;
     } catch (error) {
       if (session !== active || error.name === 'AbortError') return;
       map?.destroy();
-      map = null;
+      map = mapScale = null;
       mapHost.replaceChildren();
       mapStatus.textContent = error.message || '地图暂时无法加载';
       retryMap.hidden = false;
@@ -157,12 +193,25 @@
     paths = data.paths;
     grouped = new Map();
     for (const route of paths) {
-      if (!grouped.has(route.name)) grouped.set(route.name, []);
-      grouped.get(route.name).push(route);
+      const key = routeKey(route);
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push(route);
     }
     lineSelect.replaceChildren(new Option('全部线路（' + grouped.size + '）', ''),
       ...[...grouped.keys()].sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true }))
-        .map(name => new Option(name, name)));
+        .map(key => new Option(grouped.get(key)[0].name, key)));
+    const networks = new Map();
+    for (const option of Array.from(lineSelect.options).slice(1)) {
+      const network = grouped.get(option.value)[0].network;
+      if (!network) continue;
+      if (!networks.has(network)) {
+        const group = document.createElement('optgroup');
+        group.label = network;
+        lineSelect.append(group);
+        networks.set(network, group);
+      }
+      networks.get(network).append(option);
+    }
     if (grouped.has(savedLine)) lineSelect.value = savedLine;
     byId('regionSubwayVersion').textContent = '数据版本 ' + AdminTime.date(data.version);
     content.hidden = false;
@@ -180,8 +229,8 @@
     const active = session;
     if (!active || refreshButton.disabled) return;
     refreshButton.disabled = true;
-    status.classList.remove('text-danger');
-    status.textContent = '正在检查最新线路和站点…';
+    refreshStatus.classList.remove('text-danger');
+    refreshStatus.textContent = '正在检查最新线路和站点…';
     let updated = false;
     try {
       const response = await fetch('/admin/api/regions/subway-network/' + encodeURIComponent(active.region) + '/refresh',
@@ -190,14 +239,14 @@
       if (!response.ok) throw new Error(result.error || '更新失败，已保留当前版本');
       if (session !== active) return;
       updated = result.data.changed;
-      await loadNetwork(active);
+      if (updated) await loadNetwork(active);
       if (session !== active) return;
-      status.textContent = updated ? '线网已更新 · 新增 ' + result.data.added_lines +
+      refreshStatus.textContent = updated ? '线网已更新 · 新增 ' + result.data.added_lines +
         ' 条线路、' + result.data.added_stations + ' 个站点' : '来源暂无更新';
     } catch (error) {
       if (session !== active || error.name === 'AbortError') return;
-      status.textContent = updated ? '线网已更新，重新打开弹窗可查看新数据' : error.message;
-      status.classList.add('text-danger');
+      refreshStatus.textContent = updated ? '线网已更新，重新打开弹窗可查看新数据' : error.message;
+      refreshStatus.classList.add('text-danger');
     } finally {
       if (session === active) refreshButton.disabled = false;
     }
@@ -207,7 +256,10 @@
     session?.controller.abort();
     session = null;
     map?.destroy();
-    map = amap = selectionMarker = null;
+    cancelAnimationFrame(stationFrame);
+    stationFrame = 0;
+    stationMarkersVisible = false;
+    map = amap = mapScale = selectionMarker = null;
     routeOverlays = stationMarkers = [];
     mapLoading = false;
     paths = stations = [];
@@ -228,6 +280,8 @@
       byId('regionSubwayMapControls').hidden = true;
       refreshButton.hidden = !window.AdminAccess?.can('regions', true);
       refreshButton.disabled = true;
+      refreshStatus.classList.remove('text-danger');
+      refreshStatus.textContent = '';
       status.classList.remove('text-danger');
       status.textContent = '正在读取线网…';
       dialog.showModal();

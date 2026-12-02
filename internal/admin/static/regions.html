@@ -29,6 +29,10 @@
         <div class="card-body">
           <div class="region-tree-actions">
             <input id="regionSearch" type="search" class="form-control" placeholder="搜索当前国家的地区" aria-label="搜索当前国家的地区" />
+            <label class="region-subway-filter">
+              <input id="regionSubwayOnly" type="checkbox" class="form-check-input" autocomplete="off" />
+              <span id="regionSubwayCount">有地铁（0）</span>
+            </label>
           </div>
           <div class="region-tree-notes">
             <span id="regionDraftCount" aria-live="polite"></span>
@@ -49,7 +53,7 @@
                   <p id="regionPath" class="region-editor-path"></p>
                 </div>
                 <div class="region-editor-actions">
-                  <button id="regionViewSubway" type="button" class="btn btn-sm btn-outline-secondary" hidden>查看地铁</button>
+                  <button id="regionViewSubway" type="button" class="btn btn-sm btn-primary" hidden>查看地铁</button>
                   <button id="regionAddChild" type="button" data-admin-write="regions" class="btn btn-sm btn-outline-secondary" disabled>新增下级</button>
                 </div>
               </div>
@@ -92,10 +96,7 @@
   <dialog id="regionSubwayDialog" class="region-conflict-dialog region-subway-dialog" aria-labelledby="regionSubwayTitle">
     <div class="region-conflict-header">
       <h2 id="regionSubwayTitle">地铁线网</h2>
-      <div class="region-editor-actions">
-        <button id="regionSubwayRefresh" type="button" class="btn btn-sm btn-outline-secondary" data-admin-write="regions" hidden>更新线网</button>
-        <form method="dialog"><button type="submit" class="btn-close" aria-label="关闭" autofocus></button></form>
-      </div>
+      <form method="dialog"><button type="submit" class="btn-close" aria-label="关闭" autofocus></button></form>
     </div>
     <p id="regionSubwayStatus" class="text-secondary" role="status"></p>
     <div id="regionSubwayContent" hidden>
@@ -122,8 +123,16 @@
         </div>
       </div>
       <div class="region-subway-source">
-        <span id="regionSubwayVersion"></span>
+        <span class="region-subway-version">
+          <span id="regionSubwayVersion"></span>
+          <button id="regionSubwayRefresh" type="button" class="btn btn-sm region-subway-refresh" data-admin-write="regions" title="更新线网" aria-label="更新线网" hidden>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M20 7v5h-5M4 17v-5h5M6 7a7 7 0 0 1 12-1l2 3M4 15l2 3a7 7 0 0 0 12-1"/>
+            </svg>
+          </button>
+        </span>
         <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+        <span id="regionSubwayRefreshStatus" role="status"></span>
       </div>
     </div>
   </dialog>

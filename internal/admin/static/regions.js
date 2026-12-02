@@ -2,6 +2,7 @@
   'use strict';
   const $ = id => document.getElementById(id);
   let catalog = null;
+  let subwayRegionIds = new Set();
   let selectedId = '';
   let activeCountryId = '';
   const dirtyIds = new Set();
@@ -148,7 +149,7 @@
   }
 
   function hasSubway(node) {
-    return !!node?.active && (catalog?.subway_region_ids || []).includes(node.id);
+    return !!node?.active && subwayRegionIds.has(node.id);
   }
   $('regionViewSubway').addEventListener('click', () => {
     const node = current();
@@ -261,21 +262,27 @@
     treeMissingElements.clear();
     treeDraftElements.clear();
     treeButtons.clear();
+    const inCountry = node => countryOf(node)?.id === activeCountryId;
+    const subwayCount = [...subwayRegionIds].map(id => nodesById.get(id))
+      .filter(node => hasSubway(node) && inCountry(node)).length;
+    $('regionSubwayCount').textContent = '有地铁（' + subwayCount + '）';
     if (!catalog || !activeCountryId) return;
     const query = $('regionSearch').value.trim().toLowerCase();
+    const subwayOnly = $('regionSubwayOnly').checked;
+    const filtering = !!query || subwayOnly;
     const visible = new Set();
-    if (query) catalog.nodes.forEach(node => {
-      if (countryOf(node)?.id === activeCountryId &&
-          searchText(node).includes(query)) {
+    if (filtering) catalog.nodes.forEach(node => {
+      if (inCountry(node) && (!subwayOnly || hasSubway(node)) &&
+          (!query || searchText(node).includes(query))) {
         visible.add(node.id);
         ancestors(node.id).forEach(id => visible.add(id));
       }
     });
     function add(parentId, list) {
       children(parentId).forEach(node => {
-        if (query && !visible.has(node.id)) return;
-        const childNodes = children(node.id).filter(item => !query || visible.has(item.id));
-        const expanded = childNodes.length > 0 && (query ? true : expandedIds.has(node.id));
+        if (filtering && !visible.has(node.id)) return;
+        const childNodes = children(node.id).filter(item => !filtering || visible.has(item.id));
+        const expanded = childNodes.length > 0 && (filtering || expandedIds.has(node.id));
         const item = document.createElement('li');
         item.className = 'region-tree-node' + (!node.active ? ' archived' : '');
         item.setAttribute('role', 'none');
@@ -288,7 +295,7 @@
           toggle.textContent = expanded ? '−' : '+';
           toggle.setAttribute('aria-label', (expanded ? '折叠' : '展开') + node.name);
           toggle.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-          toggle.disabled = !!query;
+          toggle.disabled = filtering;
           toggle.addEventListener('click', () => {
             if (expandedIds.has(node.id)) expandedIds.delete(node.id);
             else expandedIds.add(node.id);
@@ -346,7 +353,7 @@
     tree.className = 'region-tree-list';
     add(activeCountryId, tree);
     if (tree.childElementCount) root.appendChild(tree);
-    else root.textContent = query ? '没有匹配的地区' : '当前国家还没有下级地区';
+    else root.textContent = filtering ? '没有匹配的地区' : '当前国家还没有下级地区';
   }
 
   function editable() { return !!(window.AdminAccess && AdminAccess.can('regions', true)); }
@@ -504,6 +511,7 @@
     const pending = catalog?.nodes.filter(node => dirtyIds.has(node.id) && !replacedIds.has(node.id)) || [];
     const previousBases = persistedNodes;
     catalog = updated;
+    subwayRegionIds = new Set(updated.subway_region_ids || []);
     persistedNodes = new Map(updated.nodes.map(node => [node.id, structuredClone(node)]));
     persistedIds = new Set(persistedNodes.keys());
     const positions = new Map(updated.nodes.map((node, index) => [node.id, index]));
@@ -662,6 +670,7 @@
     (treeButtons.get(selectedId) || $('regionSearch')).focus({ preventScroll: true });
   });
   $('regionSearch').addEventListener('input', renderTree);
+  $('regionSubwayOnly').addEventListener('change', renderTree);
   $('regionRetryCatalog').addEventListener('click', load);
   $('regionViewLatest').addEventListener('click', viewLatest);
   $('regionConflictDialog').addEventListener('close', resolveConflict);
