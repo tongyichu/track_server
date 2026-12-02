@@ -131,6 +131,15 @@
 
 高德景点图片在写入及存量同步时下载成本站WebP，横图宽1024、竖图高720，质量75；文件完成后才保存关联，图片信息读取压缩后的实际文件。`POST /admin/api/scenic-spots/provider-content/backfill` 增加 `photos_cached`、`photos_failed` 图片计数，已同步文字的记录仍检查外链图片，不在GET请求中迁移。详情见[高德景点图片本地存储](track-place-discovery.md#高德景点图片本地存储)。
 
+### 城市地铁线网
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/admin/api/regions/subway-network` | 城市查看 | 按地区节点旧键读取已发布线网，地图使用 GCJ02 投影 |
+| POST | `/admin/api/regions/subway-network/:region_key/refresh` | 城市操作 | 读取指定城市公开 OSM 数据并更新线网，走同源和审计校验 |
+| GET | `/admin/api/regions/map-config` | 城市查看 | 提供既有高德 Web 地图配置，安全码保留在服务端 |
+| GET | `/admin/api/regions/amap-service/*filepath` | 城市查看 | 使用既有同源高德地图服务代理 |
+
 ### 国家删除
 
 `DELETE /admin/api/regions/:node_id` 使用城市管理操作权限、同源校验与先审计后写，JSON为`{expected_version}`。仅非中国国家根节点可删除，实际将整棵国家子树归档并返回完整目录，保持历史编码与资源；中国和单个省市拒绝。目录版本不符409，详情见[地区后台管理](api/regions.md#后台管理)。

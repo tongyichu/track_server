@@ -1,9 +1,18 @@
 # 城市地铁线网
 
-北京数据来自 © OpenStreetMap contributors，基于 [ODbL](https://www.openstreetmap.org/copyright) 发布，快照日期记录在 JSON。文件按地区目录节点旧键命名，运营路径按 OSM relation 保留站序和折线，逐方向保存。生成器省略无可用连续折线或无有效站点的路段。源数据有缺站或缺线时，应用只匹配能够验证的区间。
+初始地图数据来自 © OpenStreetMap contributors，基于 [ODbL](https://www.openstreetmap.org/copyright) 发布，快照时间记录于各文件。文件按地区节点旧键命名，运营路径按 OSM relation 保留站序和折线，逐方向保存。源数据有缺站或缺线时，应用只匹配可以确认走向的区间。
 
-用 Overpass 在目标城市包围框内选取 `route=subway` 及 `route=light_rail` 的 relations，递归取 ways、nodes，导出 JSON。下载后从仓库根目录执行下列命令。北京的包围框为 39.40、115.38 至 41.08、117.52，network 为北京地铁。
+服务端只在城市管理操作员手动更新时请求 [Overpass](https://wiki.openstreetmap.org/wiki/Overpass_API)，固定查询已配置城市的运营地铁关系和成员。新线网在校验后写入部署持久卷的 `subway-networks` 子目录，供后台和客户端共用。
+
+初始化快照时可使用同一套转换逻辑。先按城市网络名通过 Overpass 查询运营关系，递归取 ways、nodes，导出 JSON。例如杭州：
+
+```text
+[out:json][timeout:65];
+relation["route"="subway"]["network"="杭州地铁"];
+(._;>;);
+out body;
+```
 
 ```sh
-python3 internal/subway/data/generate.py /tmp/beijing-subway-osm.json internal/subway/data/cn_110000.json cn:110000 北京地铁
+go run ./cmd/subway-network cn:330100 /tmp/hangzhou-subway-osm.json > internal/subway/data/cn_330100.json
 ```

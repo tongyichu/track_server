@@ -10,6 +10,7 @@ import (
 	"github.com/tongyichu/track_server/internal/musicapi"
 	"github.com/tongyichu/track_server/internal/regions"
 	"github.com/tongyichu/track_server/internal/service"
+	"github.com/tongyichu/track_server/internal/subway"
 
 	"github.com/cloudwego/hertz/pkg/app/server"
 )
@@ -19,6 +20,7 @@ type Deps struct {
 	MusicService               *service.MusicService
 	MessageService             *service.MessageService
 	RegionService              *regions.Service
+	SubwayStore                *subway.Store
 	PermissionSnapshotService  *service.PermissionSnapshotService
 	CommentService             *service.CommentService
 	TrackLikeService           *service.TrackLikeService
@@ -155,7 +157,7 @@ func RegisterRoutes(h *server.Hertz, deps Deps) {
 	auth.PUT("/messages/conversations/:peer_id/block", messages.Block)
 	auth.POST("/messages/mqtt/credentials", messages.Credentials)
 	auth.GET("/regions/catalog", NewRegionHandler(deps.RegionService).GetCatalog)
-	auth.GET("/regions/subway-network", subwayNetwork)
+	auth.GET("/regions/subway-network", subwayNetwork(deps.SubwayStore))
 
 	// 静态资源下载（需要登录）
 	if deps.StaticRoot != "" {

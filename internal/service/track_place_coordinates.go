@@ -116,3 +116,9 @@ func trackPlaceSamples(index *models.TrackGeoIndex, count int) ([]models.TrackPo
 	}
 	return out, nil
 }
+
+// MapWGS84ToGCJ02 converts scene overlays for the same map coordinate system as track previews.
+func MapWGS84ToGCJ02(longitude, latitude float64) (float64, float64) {
+	point, _ := mapPointToGCJ02(models.TrackPoint{Longitude: longitude, Latitude: latitude}, "WGS84")
+	return point.Longitude, point.Latitude
+}

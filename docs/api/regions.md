@@ -37,7 +37,11 @@
 
 `GET /api/v1/regions/subway-network?region_key=cn:110000` 需要业务 JWT。这里的 `region_key` 是目录节点旧键，用来定位线网文件，例如北京市为 `cn:110000`，与业务 `region_id` 分开。成功直接返回 JSON，包含 `region_id`（线网所属目录节点旧键）、`version`（源快照时间）及 `paths`。每条运营路径提供来源 relation、线路名称、按运行方向排序的 `stops`（站名、经度、纬度、对应折线数组下标）及 `shape`（WGS84 经度、纬度数组）。格式错误返回 400，无对应线网返回 404。请求不会发送运动位置或轨迹。
 
-后台 `GET /admin/api/regions/subway-network` 使用相同参数和返回内容，要求城市管理查看权限。后台目录响应附带 `subway_region_ids`，用于在城市树和详情显示已有线网的入口。仅在点击后下载线网，弹窗可选线路及方向、看站序及走向。当前服务端内置北京一份快照，客户端缓存最近下载的一座城市，不随 APK 发布。
+后台 `GET /admin/api/regions/subway-network` 使用相同参数，要求城市管理查看权限。传 `coordinate_system=GCJ02` 将折线和站点投影到高德底图，原始 WGS84 文件及客户端接口保持原格式。后台目录响应附带 `subway_region_ids`，用于在城市树和详情显示已有线网的入口。弹窗可按线路和方向查看底图、走向和站序，支持缩放、拖动、全览和站点点选定位。
+
+有城市管理操作权限的账号可调用 `POST /admin/api/regions/subway-network/:region_key/refresh`，使用后台会话及既有同源和审计校验。服务端只查询本地配置中该城市的 OpenStreetMap 运营线路，校验版本、路线数及站点覆盖后将线网原子写入持久化目录。失败或无变化保留已发布版本。成功响应为 `{code:0,data:{version,changed,added_stations,added_lines}}`，并发更新返回 409，来源失败、数据过旧或明显缺失返回 502。
+
+服务端初始线网覆盖北京、杭州、西安和成都，来自 OSM 快照。客户端按当前城市下载并缓存最近下载的一座城市，既有客户端成功下载后最长约一天检查一次更新。
 
 ## 后台管理
 

@@ -178,6 +178,8 @@
 | 审核通过或驳回投稿（版本条件保存） | POST | `/admin/api/track-submissions/:submission_id/review` | 投稿操作 | [track-submission.md](track-submission.md#7-管理后台审核) |
 | 后台读取/保存地区目录（完整响应支持 gzip，no-store） | GET / PUT | `/admin/api/regions/catalog` | 地区查看 / 操作 | [regions.md](regions.md) |
 | 后台查看城市地铁线网 | GET | `/admin/api/regions/subway-network` | 地区查看 | [regions.md](regions.md#地铁线网) |
+| 后台刷新城市地铁线网 | POST | `/admin/api/regions/subway-network/:region_key/refresh` | 地区操作 | [regions.md](regions.md#地铁线网) |
+| 城市管理地图配置与高德服务代理 | GET | `/admin/api/regions/map-config` / `/admin/api/regions/amap-service/*filepath` | 地区查看 | [后台路由](../admin-routes.md#城市地铁线网) |
 | 后台保存单个地区节点 | PUT | `/admin/api/regions/node` | 地区操作 | [regions.md](regions.md) |
 | 上传省份/城市图片文件（前端自动PUT关联） | POST | `/admin/api/regions/:node_id/photos` | 地区操作 | [regions.md](regions.md) |
 | 自动保存省份/城市图片关联、说明和顺序 | PUT | `/admin/api/regions/:node_id/photos` | 地区操作 | [regions.md](regions.md#图片自动保存) |

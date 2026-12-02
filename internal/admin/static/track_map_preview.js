@@ -463,5 +463,5 @@
     return section;
   }
 
-  window.AdminTrackMapPreview = { create: create };
+  window.AdminTrackMapPreview = { create, loadAMapSDK };
 })();

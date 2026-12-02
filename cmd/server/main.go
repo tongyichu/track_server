@@ -25,6 +25,7 @@ import (
 	"github.com/tongyichu/track_server/internal/scheduler"
 	"github.com/tongyichu/track_server/internal/scheduler/jobs"
 	"github.com/tongyichu/track_server/internal/service"
+	"github.com/tongyichu/track_server/internal/subway"
 )
 
 const maxRequestBodySize = 512 * 1024 * 1024 // 512 MiB，容纳最大 500 MiB 安装包及 multipart 元数据
@@ -739,11 +740,13 @@ func main() {
 	tokenBlacklist := middleware.NewTokenBlacklist()
 	defer tokenBlacklist.Close()
 
+	subwayStore := subway.NewStore(filepath.Join(cfg.LogDir, "subway-networks"))
 	musicSvc := service.NewMusicService(musicRepo, filepath.Join(cfg.LogDir, "music"))
 	handler.RegisterRoutes(h, handler.Deps{
 		MusicService:               musicSvc,
 		MessageService:             messageSvc,
 		RegionService:              regionSvc,
+		SubwayStore:                subwayStore,
 		PermissionSnapshotService:  permissionSnapshotSvc,
 		TrackService:               trackSvc,
 		CommentService:             commentSvc,
@@ -790,6 +793,7 @@ func main() {
 	}
 	if adminModule != nil && adminModule.Handler != nil {
 		adminModule.Handler.SetRegionService(regionSvc)
+		adminModule.Handler.SetSubwayStore(subwayStore)
 		adminModule.Handler.SetPixabayClient(regions.NewPixabayClient(cfg.PixabayAPIKey, filepath.Join(cfg.LogDir, "pixabay-cache")))
 		adminModule.Handler.SetDashboardStatisticsRepository(repository.NewAdminDashboardStatisticsRepository(
 			userRepo, trackRepo, collectRepo, loginLogRepo, navigationRepo, companionRepo,

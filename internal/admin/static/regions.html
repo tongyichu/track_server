@@ -92,16 +92,30 @@
   <dialog id="regionSubwayDialog" class="region-conflict-dialog region-subway-dialog" aria-labelledby="regionSubwayTitle">
     <div class="region-conflict-header">
       <h2 id="regionSubwayTitle">地铁线网</h2>
-      <form method="dialog"><button type="submit" class="btn-close" aria-label="关闭" autofocus></button></form>
+      <div class="region-editor-actions">
+        <button id="regionSubwayRefresh" type="button" class="btn btn-sm btn-outline-secondary" data-admin-write="regions" hidden>更新线网</button>
+        <form method="dialog"><button type="submit" class="btn-close" aria-label="关闭" autofocus></button></form>
+      </div>
     </div>
     <p id="regionSubwayStatus" class="text-secondary" role="status"></p>
     <div id="regionSubwayContent" hidden>
       <div class="region-subway-filters">
-        <label>线路<select id="regionSubwayLine" class="form-select"></select></label>
-        <label id="regionSubwayDirectionField">方向<select id="regionSubwayDirection" class="form-select"></select></label>
+        <select id="regionSubwayLine" class="form-select" aria-label="线路"></select>
+        <label id="regionSubwayDirectionField" hidden>方向<select id="regionSubwayDirection" class="form-select"></select></label>
       </div>
       <div class="region-subway-content">
-        <canvas id="regionSubwayMap" role="img" aria-label="地铁线路地理走向"></canvas>
+        <div class="region-subway-map">
+          <div id="regionSubwayMap" aria-label="地铁线路地图"></div>
+          <div id="regionSubwayMapControls" class="region-subway-map-controls" aria-label="地图控件" hidden>
+            <button id="regionSubwayZoomIn" type="button" class="btn btn-sm btn-outline-secondary" aria-label="放大">+</button>
+            <button id="regionSubwayZoomOut" type="button" class="btn btn-sm btn-outline-secondary" aria-label="缩小">−</button>
+            <button id="regionSubwayFit" type="button" class="btn btn-sm btn-outline-secondary">全览</button>
+          </div>
+          <div id="regionSubwayMapFeedback" class="region-subway-map-feedback">
+            <span id="regionSubwayMapStatus" role="status">正在加载地图…</span>
+            <button id="regionSubwayMapRetry" type="button" class="btn btn-sm btn-outline-secondary" hidden>重试地图</button>
+          </div>
+        </div>
         <div class="region-subway-stations">
           <p id="regionSubwayStationCount" class="text-secondary"></p>
           <ol id="regionSubwayStops"></ol>
@@ -139,6 +153,7 @@
   <script src="/admin/static/photo_upload_editor.js"></script>
   <script src="/admin/static/region_pixabay.js"></script>
   <script src="/admin/static/region_photos.js"></script>
+  <script src="/admin/static/track_map_preview.js"></script>
   <script src="/admin/static/region_subway.js"></script>
   <script src="/admin/static/regions.js"></script>
 </body>

@@ -33,6 +33,7 @@ import (
 	"github.com/tongyichu/track_server/internal/regions"
 	"github.com/tongyichu/track_server/internal/repository"
 	"github.com/tongyichu/track_server/internal/service"
+	"github.com/tongyichu/track_server/internal/subway"
 )
 
 // Handler 聚合管理后台需要的业务依赖。
@@ -45,6 +46,7 @@ type Handler struct {
 	ai                    *ai.Manager
 	aiModels              []string
 	regionSvc             *regions.Service
+	subwayStore           *subway.Store
 	pixabay               *regions.PixabayClient
 	permissionSnapshotSvc *service.PermissionSnapshotService
 	releaseSvc            *service.AppReleaseService
@@ -1828,6 +1830,10 @@ func (h *Handler) RefreshTrackPlaceCandidate(ctx context.Context, c *app.Request
 //
 // 与景点地图同一高德 Web(JS API) 配置，供轨迹详情地图在轨迹模块权限下读取。
 func (h *Handler) GetTrackMapConfig(_ context.Context, c *app.RequestContext) {
+	h.serveAdminMapConfig(c, "/admin/api/tracks/amap-service")
+}
+
+func (h *Handler) serveAdminMapConfig(c *app.RequestContext, serviceHost string) {
 	if h == nil || h.scenicSpotSvc == nil {
 		c.Response.Header.Set("Cache-Control", "no-store")
 		c.JSON(http.StatusOK, utils.H{"code": 0, "data": utils.H{"configured": false}})
@@ -1840,7 +1846,7 @@ func (h *Handler) GetTrackMapConfig(_ context.Context, c *app.RequestContext) {
 		return
 	}
 	c.Response.Header.Set("Cache-Control", "no-store")
-	c.JSON(http.StatusOK, utils.H{"code": 0, "data": utils.H{"configured": true, "key": key, "service_host": "/admin/api/tracks/amap-service"}})
+	c.JSON(http.StatusOK, utils.H{"code": 0, "data": utils.H{"configured": true, "key": key, "service_host": serviceHost}})
 }
 
 // UpdateTrack 处理 PUT /admin/api/tracks/:track_id

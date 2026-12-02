@@ -9,6 +9,7 @@ import (
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/common/utils"
 	"github.com/tongyichu/track_server/internal/regions"
+	"github.com/tongyichu/track_server/internal/service"
 	"github.com/tongyichu/track_server/internal/subway"
 )
 
@@ -128,6 +129,8 @@ func (h *Handler) DeleteRegionCountry(ctx context.Context, c *app.RequestContext
 	serveRegionCatalog(c, catalog)
 }
 
+func (h *Handler) SetSubwayStore(store *subway.Store) { h.subwayStore = store }
+
 func (h *Handler) GetSubwayNetwork(_ context.Context, c *app.RequestContext) {
 	c.Header("Cache-Control", "no-store")
 	region := c.Query("region_key")
@@ -135,10 +138,35 @@ func (h *Handler) GetSubwayNetwork(_ context.Context, c *app.RequestContext) {
 		c.JSON(http.StatusBadRequest, utils.H{"error": "地区编号无效"})
 		return
 	}
-	payload, err := subway.Load(region)
+	payload, err := h.subwayStore.Load(region)
 	if err != nil {
 		c.JSON(http.StatusNotFound, utils.H{"error": "该城市暂无线网数据"})
 		return
+	}
+	if c.Query("coordinate_system") == "GCJ02" {
+		var network subway.Network
+		if json.Unmarshal(payload, &network) != nil {
+			c.JSON(http.StatusInternalServerError, utils.H{"error": "线网格式无效"})
+			return
+		}
+		project := func(p subway.Point) subway.Point {
+			lng, lat := service.MapWGS84ToGCJ02(p[0], p[1])
+			return subway.Point{lng, lat}
+		}
+		for i := range network.Paths {
+			route := &network.Paths[i]
+			for j, point := range route.Shape {
+				route.Shape[j] = project(point)
+			}
+			for j := range route.Stops {
+				route.Stops[j].Point = project(route.Stops[j].Point)
+			}
+		}
+		payload, err = json.Marshal(network)
+		if err != nil {
+			c.JSON(http.StatusInternalServerError, utils.H{"error": "线网转换失败"})
+			return
+		}
 	}
 	c.Header("Vary", "Accept-Encoding")
 	if acceptsGzip(c.Request.Header.Peek("Accept-Encoding")) {
@@ -149,4 +177,26 @@ func (h *Handler) GetSubwayNetwork(_ context.Context, c *app.RequestContext) {
 		}
 	}
 	c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
+}
+
+func (h *Handler) GetRegionMapConfig(_ context.Context, c *app.RequestContext) {
+	h.serveAdminMapConfig(c, "/admin/api/regions/amap-service")
+}
+
+func (h *Handler) RefreshSubwayNetwork(ctx context.Context, c *app.RequestContext) {
+	c.Header("Cache-Control", "no-store")
+	region := c.Param("region_key")
+	result, err := h.subwayStore.Refresh(ctx, region)
+	switch {
+	case errors.Is(err, subway.ErrUnsupported):
+		c.JSON(http.StatusNotFound, utils.H{"error": "该城市暂未配置更新来源"})
+	case errors.Is(err, subway.ErrBusy):
+		c.JSON(http.StatusConflict, utils.H{"error": "已有线网在更新，请稍后重试"})
+	case errors.Is(err, subway.ErrIncomplete):
+		c.JSON(http.StatusBadGateway, utils.H{"error": "来源数据较旧或线路不完整，已保留当前版本"})
+	case err != nil:
+		c.JSON(http.StatusBadGateway, utils.H{"error": "暂时无法完成线网更新，已保留当前版本"})
+	default:
+		c.JSON(http.StatusOK, utils.H{"code": 0, "data": result})
+	}
 }
