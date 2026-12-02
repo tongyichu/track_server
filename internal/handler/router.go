@@ -155,6 +155,7 @@ func RegisterRoutes(h *server.Hertz, deps Deps) {
 	auth.PUT("/messages/conversations/:peer_id/block", messages.Block)
 	auth.POST("/messages/mqtt/credentials", messages.Credentials)
 	auth.GET("/regions/catalog", NewRegionHandler(deps.RegionService).GetCatalog)
+	auth.GET("/regions/subway-network", subwayNetwork)
 
 	// 静态资源下载（需要登录）
 	if deps.StaticRoot != "" {

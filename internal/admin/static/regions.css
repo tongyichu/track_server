@@ -114,3 +114,21 @@
 .region-pixabay-item{min-width:0;padding:7px;border:1px solid var(--admin-border-color);border-radius:7px;background:var(--admin-bg-surface)}.region-pixabay-choice{display:block;cursor:pointer;margin:0}.region-pixabay-choice>img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:4px}.region-pixabay-check{display:flex;align-items:center;gap:7px;margin-top:7px;font-size:13px}.region-pixabay-item>a{display:block;margin-top:5px;font-size:12px;overflow-wrap:anywhere}.region-pixabay-item.is-imported{opacity:.65}
 .region-pixabay-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:10px;flex-wrap:wrap}
 @media(max-width:575px){.region-pixabay-toolbar>.form-control{flex-basis:100%;width:100%}.region-pixabay-grid{grid-template-columns:1fr}.region-pixabay-choice>img{max-height:180px}.region-pixabay-toolbar>a{margin-left:auto}}
+
+.region-editor-actions { display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+.region-tree-subway { padding:1px 5px; flex:none; border-radius:4px; font-size:11px; color:var(--admin-secondary-color); background:var(--admin-bg-surface-secondary); }
+.region-subway-dialog { width:min(960px, calc(100% - 32px)); }
+.region-subway-dialog #regionSubwayStatus:empty { display:none; }
+.region-subway-filters { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:12px; }
+.region-subway-filters label { display:grid; gap:4px; }
+.region-subway-content { display:grid; grid-template-columns:minmax(0,1fr) minmax(150px, 24%); gap:14px; }
+.region-subway-content canvas { width:100%; height:clamp(230px,46dvh,420px); background:var(--admin-bg-surface-secondary); border:1px solid var(--admin-border-color); border-radius:8px; }
+.region-subway-stations { overflow:auto; max-height:clamp(230px,46dvh,420px); }
+.region-subway-stations p { margin:0 0 6px; }
+.region-subway-stations ol { margin:0; padding-inline-start:26px; }
+.region-subway-stations li { padding:3px 0; }
+.region-subway-source { display:flex; flex-wrap:wrap; gap:8px 16px; margin-top:12px; color:var(--admin-secondary-color); font-size:12px; }
+@media (max-width:560px) {
+  .region-subway-content { grid-template-columns:1fr; }
+  .region-subway-stations { max-height:160px; }
+}

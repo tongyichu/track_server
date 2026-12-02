@@ -147,6 +147,14 @@
     return body.data;
   }
 
+  function hasSubway(node) {
+    return !!node?.active && (catalog?.subway_region_ids || []).includes(node.id);
+  }
+  $('regionViewSubway').addEventListener('click', () => {
+    const node = current();
+    if (hasSubway(node)) RegionSubway.open(node.id, node.name);
+  });
+
   function current() { return nodesById.get(selectedId); }
   function canDeleteCountry(node) {
     const saved = node && persistedNodes.get(node.id);
@@ -304,6 +312,12 @@
         label.textContent = node.name;
         label.title = node.name;
         button.appendChild(label);
+        if (hasSubway(node)) {
+          const subway = document.createElement('span');
+          subway.className = 'region-tree-subway';
+          subway.textContent = '地铁';
+          button.appendChild(subway);
+        }
         const missing = document.createElement('span');
         missing.className = 'region-tree-missing';
         button.appendChild(missing);
@@ -389,6 +403,7 @@
     }
     updateEditorIdentity(node);
     $('regionId').textContent = node.region_id || '';
+    $('regionViewSubway').hidden = !hasSubway(node);
     Object.entries(fieldMap).forEach(([id, key]) => { $(id).value = node[key] || ''; });
     $('regionAmapAdcode').value = amapValue(node);
     $('regionGooglePlaceId').value = externalValue(node, 'google', 'place_id');

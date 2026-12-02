@@ -48,7 +48,10 @@
                   <div class="region-editor-name"><h2 id="regionEditorTitle" tabindex="-1">地区资料</h2><span id="regionId" class="region-editor-id"></span></div>
                   <p id="regionPath" class="region-editor-path"></p>
                 </div>
-                <button id="regionAddChild" type="button" data-admin-write="regions" class="btn btn-sm btn-outline-secondary" disabled>新增下级</button>
+                <div class="region-editor-actions">
+                  <button id="regionViewSubway" type="button" class="btn btn-sm btn-outline-secondary" hidden>查看地铁</button>
+                  <button id="regionAddChild" type="button" data-admin-write="regions" class="btn btn-sm btn-outline-secondary" disabled>新增下级</button>
+                </div>
               </div>
               <p id="regionMissing" class="region-missing-summary" hidden></p>
               <div class="region-form-grid">
@@ -86,6 +89,30 @@
       </section>
     </div>
   </main>
+  <dialog id="regionSubwayDialog" class="region-conflict-dialog region-subway-dialog" aria-labelledby="regionSubwayTitle">
+    <div class="region-conflict-header">
+      <h2 id="regionSubwayTitle">地铁线网</h2>
+      <form method="dialog"><button type="submit" class="btn-close" aria-label="关闭" autofocus></button></form>
+    </div>
+    <p id="regionSubwayStatus" class="text-secondary" role="status"></p>
+    <div id="regionSubwayContent" hidden>
+      <div class="region-subway-filters">
+        <label>线路<select id="regionSubwayLine" class="form-select"></select></label>
+        <label id="regionSubwayDirectionField">方向<select id="regionSubwayDirection" class="form-select"></select></label>
+      </div>
+      <div class="region-subway-content">
+        <canvas id="regionSubwayMap" role="img" aria-label="地铁线路地理走向"></canvas>
+        <div class="region-subway-stations">
+          <p id="regionSubwayStationCount" class="text-secondary"></p>
+          <ol id="regionSubwayStops"></ol>
+        </div>
+      </div>
+      <div class="region-subway-source">
+        <span id="regionSubwayVersion"></span>
+        <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+      </div>
+    </div>
+  </dialog>
   <dialog id="regionConflictDialog" class="region-conflict-dialog" aria-labelledby="regionConflictTitle">
     <form method="dialog">
       <div class="region-conflict-header">
@@ -112,6 +139,7 @@
   <script src="/admin/static/photo_upload_editor.js"></script>
   <script src="/admin/static/region_pixabay.js"></script>
   <script src="/admin/static/region_photos.js"></script>
+  <script src="/admin/static/region_subway.js"></script>
   <script src="/admin/static/regions.js"></script>
 </body>
 </html>

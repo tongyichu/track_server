@@ -92,6 +92,7 @@
 | 绑定或更换本人手机号（短信验证、唯一占用） | PUT | `/user/profile/phone` | JWT，检查账号限制 | [user.md](user.md#绑定或更换手机号) |
 | 更新最近确认所在地 | PUT | `/user/profile/location` | 是 | [user.md](user.md#更新最近确认所在地) |
 | 获取地区目录（支持版本检查） | GET | `/regions/catalog` | 是 | [regions.md](regions.md) |
+| 获取指定城市地铁线网 | GET | `/regions/subway-network` | 是 | [regions.md](regions.md#地铁线网) |
 | 关注用户 | POST | `/user/:user_id/follow` | 是 | [user.md](user.md#42-关注用户) |
 | 取消关注用户 | DELETE | `/user/:user_id/follow` | 是 | [user.md](user.md#43-取消关注用户) |
 | 查询关注状态 | GET | `/user/:user_id/follow/status` | 是 | [user.md](user.md#44-查询关注状态) |
@@ -176,6 +177,7 @@
 | 投稿、轨迹与审核记录详情（弹窗） | GET | `/admin/api/track-submissions/:submission_id` | 投稿查看 | [track-submission.md](track-submission.md#7-管理后台审核) |
 | 审核通过或驳回投稿（版本条件保存） | POST | `/admin/api/track-submissions/:submission_id/review` | 投稿操作 | [track-submission.md](track-submission.md#7-管理后台审核) |
 | 后台读取/保存地区目录（完整响应支持 gzip，no-store） | GET / PUT | `/admin/api/regions/catalog` | 地区查看 / 操作 | [regions.md](regions.md) |
+| 后台查看城市地铁线网 | GET | `/admin/api/regions/subway-network` | 地区查看 | [regions.md](regions.md#地铁线网) |
 | 后台保存单个地区节点 | PUT | `/admin/api/regions/node` | 地区操作 | [regions.md](regions.md) |
 | 上传省份/城市图片文件（前端自动PUT关联） | POST | `/admin/api/regions/:node_id/photos` | 地区操作 | [regions.md](regions.md) |
 | 自动保存省份/城市图片关联、说明和顺序 | PUT | `/admin/api/regions/:node_id/photos` | 地区操作 | [regions.md](regions.md#图片自动保存) |

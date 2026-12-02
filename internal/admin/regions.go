@@ -9,6 +9,7 @@ import (
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/common/utils"
 	"github.com/tongyichu/track_server/internal/regions"
+	"github.com/tongyichu/track_server/internal/subway"
 )
 
 func (h *Handler) SetRegionService(svc *regions.Service) { h.regionSvc = svc }
@@ -31,7 +32,10 @@ func (h *Handler) GetRegionCatalog(ctx context.Context, c *app.RequestContext) {
 func serveRegionCatalog(c *app.RequestContext, catalog *regions.Catalog) {
 	c.Header("Cache-Control", "no-store")
 	c.Header("Vary", "Accept-Encoding")
-	payload, err := json.Marshal(utils.H{"code": 0, "data": catalog})
+	payload, err := json.Marshal(utils.H{"code": 0, "data": struct {
+		*regions.Catalog
+		SubwayRegionIDs []string `json:"subway_region_ids"`
+	}{catalog, subway.AvailableRegions()}})
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, utils.H{"error": "地区目录编码失败"})
 		return
@@ -122,4 +126,27 @@ func (h *Handler) DeleteRegionCountry(ctx context.Context, c *app.RequestContext
 		return
 	}
 	serveRegionCatalog(c, catalog)
+}
+
+func (h *Handler) GetSubwayNetwork(_ context.Context, c *app.RequestContext) {
+	c.Header("Cache-Control", "no-store")
+	region := c.Query("region_key")
+	if !subway.ValidRegionID(region) {
+		c.JSON(http.StatusBadRequest, utils.H{"error": "地区编号无效"})
+		return
+	}
+	payload, err := subway.Load(region)
+	if err != nil {
+		c.JSON(http.StatusNotFound, utils.H{"error": "该城市暂无线网数据"})
+		return
+	}
+	c.Header("Vary", "Accept-Encoding")
+	if acceptsGzip(c.Request.Header.Peek("Accept-Encoding")) {
+		if compressed, err := gzipBytes(payload); err == nil {
+			c.Header("Content-Encoding", "gzip")
+			c.Data(http.StatusOK, "application/json; charset=utf-8", compressed)
+			return
+		}
+	}
+	c.Data(http.StatusOK, "application/json; charset=utf-8", payload)
 }

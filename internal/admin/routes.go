@@ -268,6 +268,7 @@ func (m *Module) RegisterRoutes(h *server.Hertz) {
 	api.GET("/tracks/amap-service/*filepath", m.Handler.ProxyScenicSpotMapService)
 	api.GET("/cities", m.Handler.ListAdminCities)
 	api.GET("/regions/catalog", m.Handler.GetRegionCatalog)
+	api.GET("/regions/subway-network", m.Handler.GetSubwayNetwork)
 	api.PUT("/regions/catalog", m.Handler.SaveRegionCatalog)
 	api.PUT("/regions/node", m.Handler.SaveRegionNode)
 	api.DELETE("/regions/:node_id", m.Handler.DeleteRegionCountry)
