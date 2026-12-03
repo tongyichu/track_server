@@ -5,10 +5,12 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 
 	"github.com/tongyichu/track_server/internal/models"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
 const scenicSpotBoundarySchema = `CREATE TABLE IF NOT EXISTS scenic_spot_boundaries (
@@ -16,6 +18,31 @@ const scenicSpotBoundarySchema = `CREATE TABLE IF NOT EXISTS scenic_spot_boundar
 	version BIGINT NOT NULL,
 	data_json JSON NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`
+
+func (r *MySQLScenicSpotRepository) ScenicSpotBoundaryIDs(ctx context.Context, ids []string) (map[string]bool, error) {
+	found := make(map[string]bool)
+	if len(ids) == 0 {
+		return found, nil
+	}
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		args[i] = id
+	}
+	rows, err := r.db.QueryContext(ctx, "SELECT spot_id FROM scenic_spot_boundaries WHERE spot_id IN ("+
+		strings.TrimRight(strings.Repeat("?,", len(ids)), ",")+")", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		found[id] = true
+	}
+	return found, rows.Err()
+}
 
 func (r *MySQLScenicSpotRepository) GetScenicSpotBoundary(ctx context.Context, id string) (*models.ScenicSpotBoundary, error) {
 	var raw []byte
@@ -68,6 +95,28 @@ func (r *MongoScenicSpotRepository) GetScenicSpotBoundary(ctx context.Context, i
 	return &out, nil
 }
 
+func (r *MongoScenicSpotRepository) ScenicSpotBoundaryIDs(ctx context.Context, ids []string) (map[string]bool, error) {
+	found := make(map[string]bool)
+	if len(ids) == 0 {
+		return found, nil
+	}
+	rows, err := r.boundaries.Find(ctx, bson.M{"_id": bson.M{"$in": ids}}, options.Find().SetProjection(bson.M{"_id": 1}))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close(ctx)
+	for rows.Next(ctx) {
+		var item struct {
+			ID string `bson:"_id"`
+		}
+		if err := rows.Decode(&item); err != nil {
+			return nil, err
+		}
+		found[item.ID] = true
+	}
+	return found, rows.Err()
+}
+
 func (r *MongoScenicSpotRepository) PutScenicSpotBoundary(ctx context.Context, value *models.ScenicSpotBoundary, expected int64) error {
 	if expected == 0 {
 		_, err := r.boundaries.InsertOne(ctx, value)
@@ -90,6 +139,18 @@ func (r *MemoryScenicSpotRepository) GetScenicSpotBoundary(_ context.Context, id
 		return cloneScenic(value), nil
 	}
 	return nil, ErrNotFound
+}
+
+func (r *MemoryScenicSpotRepository) ScenicSpotBoundaryIDs(_ context.Context, ids []string) (map[string]bool, error) {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	found := make(map[string]bool)
+	for _, id := range ids {
+		if r.boundaries[id] != nil {
+			found[id] = true
+		}
+	}
+	return found, nil
 }
 
 func (r *MemoryScenicSpotRepository) PutScenicSpotBoundary(_ context.Context, value *models.ScenicSpotBoundary, expected int64) error {

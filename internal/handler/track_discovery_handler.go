@@ -73,7 +73,18 @@ func (h *TrackHandler) DiscoverSpots(ctx context.Context, c *app.RequestContext)
 		c.JSON(http.StatusBadRequest, utils.H{"error": "invalid limit"})
 		return
 	}
-	page, err := h.trackSvc.DiscoverSpots(ctx, string(c.Query("city_code")), string(c.Query("cursor")), limit)
+	city, cursor := string(c.Query("city_code")), string(c.Query("cursor"))
+	var page *service.DiscoverSpotsPage
+	var err error
+	switch string(c.Query("has_boundary")) {
+	case "", "0":
+		page, err = h.trackSvc.DiscoverSpots(ctx, city, cursor, limit)
+	case "1":
+		page, err = h.trackSvc.DiscoverBoundedSpots(ctx, city, cursor, limit, string(c.Query("q")))
+	default:
+		c.JSON(http.StatusBadRequest, utils.H{"error": "has_boundary must be 0 or 1"})
+		return
+	}
 	if err != nil {
 		discoveryError(c, err)
 		return

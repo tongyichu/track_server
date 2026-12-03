@@ -37,7 +37,7 @@
 | 后台景点等级编辑与详情 | GET / PUT | `/admin/api/scenic-spots/:spot_id` | 后台景点读/写权限 | [景区等级采集与下发](../track-place-discovery.md#景区等级采集与下发) |
 | 后台独立景点详情页 | GET | `/admin/scenic_spot_detail.html?spot_id=<id>` | 后台景点查看权限 | [景点管理](admin-regions.md#景点管理) |
 | 存量景点资料、等级补采及高德图片下载压缩 | POST | `/admin/api/scenic-spots/provider-content/backfill` | 后台景点写权限 | [景区等级采集](../track-place-discovery.md#景区等级采集与下发)、[图片本地存储](../track-place-discovery.md#高德景点图片本地存储) |
-| 发现景点列表（含本站 photos 相册、scenic_grade、track_count、可选 center；等级优先、同级按轨迹数降序分页） | GET | `/track/discover/scenic-spots` | 是 | [track.md](track.md#发现页与年度活动图表) |
+| 发现景点列表（含本站 photos 相册、scenic_grade、track_count、可选 center；等级优先、同级按轨迹数降序分页；可选仅显示有园区边界的景点） | GET | `/track/discover/scenic-spots` | 是 | [track.md](track.md#发现页与年度活动图表) |
 | 景点园区边界（仅有目录数据时返回多边形） | GET | `/track/discover/scenic-spots/:spot_id/boundary` | 是 | [景点园区边界](track.md#景点园区边界) |
 | 后台园区范围 | GET / PUT | `/admin/api/scenic-spots/:spot_id/boundary` | 景点读 / 写 | [园区范围](admin-regions.md#园区范围) |
 | 查找园区边界候选 | POST | `/admin/api/scenic-spots/:spot_id/boundary/candidates` | 景点写 | [园区范围](admin-regions.md#园区范围) |

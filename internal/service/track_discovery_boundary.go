@@ -51,3 +51,21 @@ func pilotScenicBoundary(spot *models.ScenicSpot) *models.ScenicBoundaryData {
 	}
 	return nil
 }
+
+func (s *ScenicSpotCatalogService) filterSpotsWithBoundary(ctx context.Context, candidates []*models.ScenicSpot) ([]*models.ScenicSpot, error) {
+	ids := make([]string, 0, len(candidates))
+	for _, spot := range candidates {
+		ids = append(ids, spot.ID)
+	}
+	saved, err := s.spots.ScenicSpotBoundaryIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := candidates[:0]
+	for _, spot := range candidates {
+		if saved[spot.ID] || pilotScenicBoundary(spot) != nil {
+			out = append(out, spot)
+		}
+	}
+	return out, nil
+}

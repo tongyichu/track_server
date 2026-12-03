@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"sort"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/tongyichu/track_server/internal/models"
 	"github.com/tongyichu/track_server/internal/repository"
@@ -24,9 +25,15 @@ type DiscoverSpot struct {
 }
 
 type DiscoverSpotsPage struct {
-	Items      []DiscoverSpot `json:"items"`
-	NextCursor string         `json:"next_cursor,omitempty"`
-	HasMore    bool           `json:"has_more"`
+	Items        []DiscoverSpot `json:"items"`
+	NextCursor   string         `json:"next_cursor,omitempty"`
+	HasMore      bool           `json:"has_more"`
+	BoundaryOnly bool           `json:"boundary_only,omitempty"`
+}
+
+type discoverSpotFilter struct {
+	boundaryOnly bool
+	query        string
 }
 
 type discoverSpotCursor struct {
@@ -141,7 +148,19 @@ func (s *TrackService) DiscoverSpotTracks(ctx context.Context, userID int64, spo
 }
 
 func (s *TrackService) DiscoverSpots(ctx context.Context, cityCode, cursor string, limit int) (*DiscoverSpotsPage, error) {
-	page := &DiscoverSpotsPage{Items: []DiscoverSpot{}}
+	return s.discoverSpots(ctx, cityCode, cursor, limit, discoverSpotFilter{})
+}
+
+func (s *TrackService) DiscoverBoundedSpots(ctx context.Context, cityCode, cursor string, limit int, query string) (*DiscoverSpotsPage, error) {
+	query = strings.TrimSpace(query)
+	if utf8.RuneCountInString(query) > 160 {
+		return nil, invalidArg("scenic spot query is too long")
+	}
+	return s.discoverSpots(ctx, cityCode, cursor, limit, discoverSpotFilter{boundaryOnly: true, query: query})
+}
+
+func (s *TrackService) discoverSpots(ctx context.Context, cityCode, cursor string, limit int, spec discoverSpotFilter) (*DiscoverSpotsPage, error) {
+	page := &DiscoverSpotsPage{Items: []DiscoverSpot{}, BoundaryOnly: spec.boundaryOnly}
 	if s.scenicCatalog == nil || !s.scenicCatalog.Enabled() {
 		return page, nil
 	}
@@ -164,6 +183,7 @@ func (s *TrackService) DiscoverSpots(ctx context.Context, cityCode, cursor strin
 		count int64
 	}
 	ranked := make([]rankedSpot, 0)
+	keyword := strings.ToLower(spec.query)
 	for {
 		spots, _, err := s.scenicCatalog.spots.ListScenicSpots(ctx, filter)
 		if err != nil {
@@ -172,25 +192,41 @@ func (s *TrackService) DiscoverSpots(ctx context.Context, cityCode, cursor strin
 		if len(spots) == 0 {
 			break
 		}
+		batchSize := len(spots)
+		lastID := spots[batchSize-1].ID
+		if spec.boundaryOnly {
+			filtered := spots[:0]
+			for _, spot := range spots {
+				if keyword == "" || strings.Contains(strings.ToLower(spot.Name), keyword) {
+					filtered = append(filtered, spot)
+				}
+			}
+			spots, err = s.scenicCatalog.filterSpotsWithBoundary(ctx, filtered)
+			if err != nil {
+				return nil, err
+			}
+		}
 		ids := make([]string, 0, len(spots))
 		for _, spot := range spots {
 			ids = append(ids, spot.ID)
 		}
-		counts, err := repository.CountPublicScenicSpotTracks(ctx, s.scenicCatalog.spots, s.tracks, ids)
-		if err != nil {
-			return nil, err
-		}
-		for _, spot := range spots {
-			count := int64(0)
-			if stats := counts[spot.ID]; stats != nil {
-				count = stats.TrackCount
+		if len(ids) > 0 {
+			counts, err := repository.CountPublicScenicSpotTracks(ctx, s.scenicCatalog.spots, s.tracks, ids)
+			if err != nil {
+				return nil, err
 			}
-			ranked = append(ranked, rankedSpot{spot: spot, grade: scenicSpotGradeRank(spot.ScenicGrade), count: count})
+			for _, spot := range spots {
+				count := int64(0)
+				if stats := counts[spot.ID]; stats != nil {
+					count = stats.TrackCount
+				}
+				ranked = append(ranked, rankedSpot{spot: spot, grade: scenicSpotGradeRank(spot.ScenicGrade), count: count})
+			}
 		}
-		if len(spots) < filter.Limit {
+		if batchSize < filter.Limit {
 			break
 		}
-		filter.Cursor = spots[len(spots)-1].ID
+		filter.Cursor = lastID
 	}
 	sort.Slice(ranked, func(i, j int) bool {
 		if ranked[i].grade != ranked[j].grade {
