@@ -107,7 +107,7 @@ Android数据页将结果与当前账号isUploaded=0且已完成的本地记录�
 
 ### 景点园区边界
 
-发现景点列表可选 `has_boundary=1`，用于环线测试挑选有已确认园区轮廓的景点（包括颐和园试点）。此模式支持 `q` 按名称做不区分大小写的部分匹配，边界和名称筛选在排序与分页前完成，响应包含 `boundary_only: true` 供新客户端核验。其他调用不受影响。
+发现景点列表的每个 `items` 条目返回布尔字段 `has_boundary`，表示是否有已确认园区轮廓（包括颐和园试点），不附带多边形。普通列表按页批量读取边界状态，不影响排序和游标。仍兼容旧客户端用 `has_boundary=1` 做筛选，该模式支持 `q` 按名称做不区分大小写的部分匹配，筛选在排序和分页前完成，响应包含 `boundary_only: true`。
 
 `GET /api/v1/track/discover/scenic-spots/:spot_id/boundary`（业务 JWT）
 

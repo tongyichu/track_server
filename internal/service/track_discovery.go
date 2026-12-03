@@ -16,6 +16,7 @@ type DiscoverSpot struct {
 	ID          string                        `json:"id"`
 	Name        string                        `json:"name"`
 	Center      *models.TrackMapPoint         `json:"center,omitempty"`
+	HasBoundary bool                          `json:"has_boundary"`
 	ScenicGrade string                        `json:"scenic_grade,omitempty"`
 	TrackCount  int64                         `json:"track_count"`
 	Description string                        `json:"description,omitempty"`
@@ -261,6 +262,20 @@ func (s *TrackService) discoverSpots(ctx context.Context, cityCode, cursor strin
 		})
 	}
 	end := min(start+limit, len(ranked))
+	boundedIDs := make(map[string]bool)
+	if !spec.boundaryOnly && start < end {
+		current := make([]*models.ScenicSpot, 0, end-start)
+		for _, item := range ranked[start:end] {
+			current = append(current, item.spot)
+		}
+		bounded, err := s.scenicCatalog.filterSpotsWithBoundary(ctx, current)
+		if err != nil {
+			return nil, err
+		}
+		for _, spot := range bounded {
+			boundedIDs[spot.ID] = true
+		}
+	}
 	for _, item := range ranked[start:end] {
 		spot := item.spot
 		cover, source := "", ""
@@ -282,6 +297,7 @@ func (s *TrackService) discoverSpots(ctx context.Context, cityCode, cursor strin
 		}
 		page.Items = append(page.Items, DiscoverSpot{ID: spot.ID, Name: spot.Name,
 			Center:      scenicMapPoint(spot.Latitude, spot.Longitude, spot.CoordinateSystem),
+			HasBoundary: spec.boundaryOnly || boundedIDs[spot.ID],
 			ScenicGrade: spot.ScenicGrade, TrackCount: item.count, Description: spot.Description,
 			CoverURL: cover, SourceURL: source, Photos: photos})
 	}
