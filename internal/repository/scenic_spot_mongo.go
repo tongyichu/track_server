@@ -10,10 +10,10 @@ import (
 	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-type MongoScenicSpotRepository struct{ spots, links, audits, usage *mongo.Collection }
+type MongoScenicSpotRepository struct{ spots, boundaries, links, audits, usage *mongo.Collection }
 
 func NewMongoScenicSpotRepository(db *mongo.Database) *MongoScenicSpotRepository {
-	return &MongoScenicSpotRepository{spots: db.Collection("scenic_spots"), links: db.Collection("track_scenic_spot_links"), audits: db.Collection("scenic_spot_audit_logs"), usage: db.Collection("scenic_spot_provider_usage")}
+	return &MongoScenicSpotRepository{spots: db.Collection("scenic_spots"), boundaries: db.Collection("scenic_spot_boundaries"), links: db.Collection("track_scenic_spot_links"), audits: db.Collection("scenic_spot_audit_logs"), usage: db.Collection("scenic_spot_provider_usage")}
 }
 func (r *MongoScenicSpotRepository) EnsureIndexes(ctx context.Context) error {
 	if _, err := r.spots.UpdateMany(ctx,

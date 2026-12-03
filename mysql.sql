@@ -92,6 +92,13 @@ CREATE TABLE `scenic_spots` (
     KEY `idx_scenic_spot_merged_into` (`merged_into`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='自有主景点及已授权的来源标识';
 
+CREATE TABLE `scenic_spot_boundaries` (
+    `spot_id` varchar(64) NOT NULL,
+    `version` bigint NOT NULL,
+    `data_json` json NOT NULL,
+    PRIMARY KEY (`spot_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='景点已确认的园区规划边界';
+
 CREATE TABLE `track_scenic_spot_links` (
     `track_id` varchar(64) NOT NULL,
     `spot_id` varchar(64) NOT NULL,

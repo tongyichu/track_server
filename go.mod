@@ -10,6 +10,7 @@ require (
 	github.com/go-sql-driver/mysql v1.8.1
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/oschwald/maxminddb-golang v1.13.1
+	github.com/peterstace/simplefeatures v0.58.0
 	go.mongodb.org/mongo-driver v1.17.9
 	golang.org/x/crypto v0.26.0
 	golang.org/x/image v0.24.0

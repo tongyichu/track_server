@@ -10,6 +10,18 @@
 
 ## 景点管理
 
+### 园区范围
+
+园区范围从景点详情按需展开。只读账号可以看已确认轮廓。写权限账号可以查询 OpenStreetMap 候选、在高德底图逐点绘制，或导入 WGS84 GeoJSON 的 Polygon / MultiPolygon（支持 Feature 和 FeatureCollection 文件）。查询和预览不写入，只有「保存范围」会下发新边界，不连带保存景点资料或照片。
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | `/admin/api/scenic-spots/:spot_id/boundary` | 边界、独立版本和更新时间；无数据时 `boundary: null`、`version: 0` |
+| POST | `/admin/api/scenic-spots/:spot_id/boundary/candidates` | 按已保存景点坐标和名称/别名查找附近公开轮廓，返回候选面积、中心距离及来源，不修改数据 |
+| PUT | `/admin/api/scenic-spots/:spot_id/boundary` | 以 `expected_version` 保存轮廓；并发冲突返回 409 |
+
+保存请求字段为 `expected_version`、`coordinate_system`、`source`、`geometry`。手绘发 `gcj02`，导入和 OSM 候选发 `wgs84`。只有 OSM 候选还带 `source_id` 和 `revision`。服务端统一转 WGS84，并校验环、内洞和区域拓扑。源文件和候选不会覆盖已确认版本。颐和园试点数据保持可读，第一次通过后台保存后以已存版本为准。
+
 景点详情把目录图与已收录实拍排在同一个图库，支持拖动或在排序手柄上按左右键调整顺序。末尾可添加目录图，缩略图右下角可按实际文件大小下载。打开图片可查看尺寸、编辑或删除目录图片，用户实拍展示作者原文，空说明显示「用户未填写说明」，已上架的实拍可下架。「选用实拍(N)」从景点弹窗内部右缘滑出候选抽屉，覆盖部分内容并保留表单位置，支持跨页勾选与批量上架。每张按自身版本提交，成功项从候选中移除，失败项保留勾选。只读账号可以浏览、查看来源轨迹（需轨迹查看权限）和下载。
 
 图片详情标题旁显示当前序号和总数，固定在容器两侧的箭头支持跨页浏览。可用缩放按钮、滚轮或双指缩放，放大后可拖动；切换图片时恢复适应大小。后台筛选实拍的非空页包含 `sources[track_id]`，其中 `user_name`、`avatar_url` 和 `start_time` 均可缺省。详情把来源轨迹的开始时刻按北京时间显示为年月日。已收录实拍超过一页时，首屏返回 `included_count`，图库总数还包含目录图片。

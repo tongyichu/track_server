@@ -81,6 +81,19 @@ func (h *TrackHandler) DiscoverSpots(ctx context.Context, c *app.RequestContext)
 	c.JSON(http.StatusOK, successResponse(page))
 }
 
+func (h *TrackHandler) DiscoverSpotBoundary(ctx context.Context, c *app.RequestContext) {
+	if _, ok := discoveryUserID(c); !ok {
+		c.JSON(http.StatusUnauthorized, utils.H{"error": "unauthorized"})
+		return
+	}
+	result, err := h.trackSvc.DiscoverySpotBoundary(ctx, string(c.Param("spot_id")))
+	if err != nil {
+		discoveryError(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, successResponse(result))
+}
+
 func (h *TrackHandler) DiscoverShapes(ctx context.Context, c *app.RequestContext) {
 	userID, ok := discoveryUserID(c)
 	if !ok {

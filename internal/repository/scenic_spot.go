@@ -25,6 +25,8 @@ type ScenicSpotRepository interface {
 	ListScenicSpots(context.Context, ScenicSpotListFilter) ([]*models.ScenicSpot, int64, error)
 	ListScenicMapSpots(context.Context, models.TrackMapBBox) ([]*models.ScenicSpot, error)
 	UpdateScenicSpot(context.Context, *models.ScenicSpot, int64) error
+	GetScenicSpotBoundary(context.Context, string) (*models.ScenicSpotBoundary, error)
+	PutScenicSpotBoundary(context.Context, *models.ScenicSpotBoundary, int64) error
 	GetTrackScenicSpotLink(context.Context, string) (*models.TrackScenicSpotLink, error)
 	GetTrackScenicSpotLinks(context.Context, []string) (map[string]*models.TrackScenicSpotLink, error)
 	SetTrackScenicSpotLink(ctx context.Context, link *models.TrackScenicSpotLink, expectedSpotID string, absent bool, expectedOrigin ...string) error

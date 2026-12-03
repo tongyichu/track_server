@@ -11,15 +11,16 @@ import (
 )
 
 type MemoryScenicSpotRepository struct {
-	mu     sync.RWMutex
-	spots  map[string]*models.ScenicSpot
-	links  map[string]*models.TrackScenicSpotLink
-	audits map[string][]*models.ScenicSpotAudit
-	usage  map[string]*models.ScenicSpotProviderUsage
+	mu         sync.RWMutex
+	spots      map[string]*models.ScenicSpot
+	boundaries map[string]*models.ScenicSpotBoundary
+	links      map[string]*models.TrackScenicSpotLink
+	audits     map[string][]*models.ScenicSpotAudit
+	usage      map[string]*models.ScenicSpotProviderUsage
 }
 
 func NewMemoryScenicSpotRepository() *MemoryScenicSpotRepository {
-	return &MemoryScenicSpotRepository{spots: map[string]*models.ScenicSpot{}, links: map[string]*models.TrackScenicSpotLink{}, audits: map[string][]*models.ScenicSpotAudit{}, usage: map[string]*models.ScenicSpotProviderUsage{}}
+	return &MemoryScenicSpotRepository{spots: map[string]*models.ScenicSpot{}, boundaries: map[string]*models.ScenicSpotBoundary{}, links: map[string]*models.TrackScenicSpotLink{}, audits: map[string][]*models.ScenicSpotAudit{}, usage: map[string]*models.ScenicSpotProviderUsage{}}
 }
 
 func cloneScenic[T any](value *T) *T {

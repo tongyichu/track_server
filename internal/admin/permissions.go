@@ -65,6 +65,9 @@ func requestPermission(c *app.RequestContext) (string, bool) {
 	case "tracks", "place-candidates":
 		return "tracks", write
 	case "scenic-spots":
+		if strings.HasSuffix(route, "/boundary/candidates") {
+			return "scenic_spots", true
+		}
 		return "scenic_spots", write
 	case "regions":
 		// Country DELETE and Pixabay POSTs require region write permission and audit.

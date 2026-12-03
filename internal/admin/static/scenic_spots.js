@@ -16,6 +16,7 @@
     return payload.data;
   }
   function toast(message, tone) { if (window.AdminUI) window.AdminUI.alert(message, tone); else window.alert(message); }
+  const scenicBoundary = window.AdminScenicBoundary.create({api, loadMapSDK:loadAMapSDK, toGCJ02, notify:toast});
   function isManual(spot) { if(spot.edit_mode==='manual'||spot.edit_mode==='automatic')return spot.edit_mode==='manual';if(spot.manual_edited)return true;if((spot.sources||[]).some(source=>source&&source.status==='active'&&source.provider_id))return false;return spot.provider_data_status!=='synced'&&!!(spot.name||spot.category||spot.address||spot.description||(spot.photos||[]).length); }
   function modeLabel(spot) { return isManual(spot) ? '人工' : '自动'; }
   function showEditMode(spot) { $('detailMode').textContent = modeLabel(spot); }
@@ -320,6 +321,7 @@
     }
     $('providerNameHint').textContent='';$('providerCategoryHint').textContent='';$('providerAddressHint').textContent='';$('providerDescriptionHint').textContent='';
     ScenicGallery.open(spot,{api, photoURL, saved:photosSaved, changed:updateSaveButton, formBusy:()=>state.saving});
+    scenicBoundary.bind(spot);
     captureFormBaseline();
   }
   function resetLocationDraft(spot) {
@@ -334,7 +336,7 @@
     $('resetMapLocationBtn').hidden = true;
   }
   function toGCJ02(lat,lng,system){if(system!=='WGS84')return{lat,lng};const inside=lng>=72.004&&lng<=137.8347&&lat>=0.8293&&lat<=55.8271;if(!inside)return{lat,lng};let x=lng-105,y=lat-35,a=-100+2*x+3*y+.2*y*y+.1*x*y+.2*Math.sqrt(Math.abs(x));a+=(20*Math.sin(6*x*Math.PI)+20*Math.sin(2*x*Math.PI))*2/3;a+=(20*Math.sin(y*Math.PI)+40*Math.sin(y/3*Math.PI))*2/3;a+=(160*Math.sin(y/12*Math.PI)+320*Math.sin(y*Math.PI/30))*2/3;let b=300+x+2*y+.1*x*x+.1*x*y+.1*Math.sqrt(Math.abs(x));b+=(20*Math.sin(6*x*Math.PI)+20*Math.sin(2*x*Math.PI))*2/3;b+=(20*Math.sin(x*Math.PI)+40*Math.sin(x/3*Math.PI))*2/3;b+=(150*Math.sin(x/12*Math.PI)+300*Math.sin(x/30*Math.PI))*2/3;const rad=lat/180*Math.PI,magic=1-.00669342162296594323*Math.sin(rad)**2,root=Math.sqrt(magic);return{lat:lat+a*180/((6378245*(1-.00669342162296594323))/(magic*root)*Math.PI),lng:lng+b*180/(6378245/root*Math.cos(rad)*Math.PI)};}
-  function loadAMapSDK(config){if(window.AMap)return Promise.resolve(window.AMap);if(state.mapSDKPromise)return state.mapSDKPromise;state.mapSDKPromise=new Promise((resolve,reject)=>{window._AMapSecurityConfig={serviceHost:window.location.origin+config.service_host};const script=document.createElement('script');script.src='https://webapi.amap.com/maps?v=2.0&key='+encodeURIComponent(config.key)+'&plugin=AMap.Scale,AMap.ToolBar';script.onload=()=>window.AMap?resolve(window.AMap):reject(new Error('高德地图 SDK 未就绪'));script.onerror=()=>reject(new Error('高德地图 SDK 加载失败'));document.head.appendChild(script);});return state.mapSDKPromise;}
+  function loadAMapSDK(config){if(window.AMap)return Promise.resolve(window.AMap);if(state.mapSDKPromise)return state.mapSDKPromise;state.mapSDKPromise=new Promise((resolve,reject)=>{window._AMapSecurityConfig={serviceHost:window.location.origin+config.service_host};const script=document.createElement('script');script.src='https://webapi.amap.com/maps?v=2.0&key='+encodeURIComponent(config.key)+'&plugin=AMap.Scale,AMap.ToolBar';script.onload=()=>window.AMap?resolve(window.AMap):reject(new Error('高德地图 SDK 未就绪'));script.onerror=()=>{script.remove();reject(new Error('高德地图 SDK 加载失败'));};document.head.appendChild(script);}).catch(error=>{state.mapSDKPromise=null;throw error;});return state.mapSDKPromise;}
   function loadAMapPlugin(name){if(window.AMap&&window.AMap[name])return Promise.resolve(window.AMap[name]);if(state.amapPluginPromises[name])return state.amapPluginPromises[name];state.amapPluginPromises[name]=new Promise((resolve,reject)=>{if(!window.AMap){reject(new Error('高德地图未就绪'));return;}window.AMap.plugin(['AMap.'+name],()=>window.AMap[name]?resolve(window.AMap[name]):reject(new Error('高德地图插件不可用：'+name)));});return state.amapPluginPromises[name];}
   function setMapSelectionMode(enabled) {
     state.selectingMapLocation = enabled;
@@ -644,8 +646,8 @@
   function closeDetail() {
     const modal = $('detailModal'), discard = $('discardScenicDialog');
     if (ScenicGallery.dismissDrawer()) return;
-    if (!modal.open || discard.open || state.saving || !canLeavePhotos()) return;
-    if (hasUnsavedForm() || (state.newSpot && ScenicGallery.pending)) {
+    if (!modal.open || discard.open || state.saving || scenicBoundary.isSaving() || !canLeavePhotos()) return;
+    if (hasUnsavedForm() || scenicBoundary.hasDraft() || (state.newSpot && ScenicGallery.pending)) {
       discard.returnValue = '';
       discard.showModal();
       return;
@@ -658,6 +660,7 @@
 
   async function save() {
     if (state.saving || $('saveBtn').disabled) return;
+    if (scenicBoundary.isSaving() || scenicBoundary.hasDraft()) { toast('请先保存或放弃园区范围的草稿。', 'warning'); return; }
     if (state.newSpot && state.poiDraft) { toast('先点击“一键代入资料”，或按此坐标新建。', 'warning'); return; }
     const owner = state.current;
     state.saving = true; $('detailPanel').inert = true; updateSaveButton();
@@ -690,6 +693,7 @@
   }
 
   async function deleteSpot() {
+    if (scenicBoundary.isSaving() || scenicBoundary.hasDraft()) { toast('请先保存或放弃园区范围的草稿。', 'warning'); return; }
     const spot = state.current;
     if (state.saving || ScenicGallery.busy || state.newSpot || !spot?.id || spot.status !== 'active' || !AdminAccess.can('scenic_spots', true)) return;
     const modal = $('detailModal'), scrollTop = $('detailPanel').scrollTop;
@@ -803,6 +807,7 @@
     ScenicGallery.close();
     abortDescriptionGeneration();
     releaseScenicMap();
+    scenicBoundary.bind(null);
     baselineFormSnapshot = null;
   });
   window.addEventListener('pagehide', () => {
@@ -812,9 +817,10 @@
     providerSyncController?.abort();
     abortDescriptionGeneration();
     releaseScenicMap();
+    scenicBoundary.bind(null);
   });
   window.addEventListener('beforeunload', event => {
-    if (state.saving || ($('detailModal').open && (hasUnsavedForm() || ScenicGallery.pending || ScenicGallery.busy))) {
+    if (state.saving || scenicBoundary.isSaving() || ($('detailModal').open && (hasUnsavedForm() || scenicBoundary.hasDraft() || ScenicGallery.pending || ScenicGallery.busy))) {
       event.preventDefault();
       event.returnValue = '';
     }

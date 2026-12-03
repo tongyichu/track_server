@@ -275,6 +275,7 @@ func RegisterRoutes(h *server.Hertz, deps Deps) {
 	auth.GET("/track/search/list", trackHandler.SearchTracks)
 	auth.GET("/track/search/options", trackHandler.SearchOptions)
 	auth.GET("/track/discover/scenic-spots", trackHandler.DiscoverSpots)
+	auth.GET("/track/discover/scenic-spots/:spot_id/boundary", trackHandler.DiscoverSpotBoundary)
 	auth.GET("/track/discover/scenic-spots/:spot_id/tracks", trackHandler.DiscoverSpotTracks)
 	auth.GET("/track/discover/shapes", trackHandler.DiscoverShapes)
 	auth.GET("/track/discover/routes", trackHandler.DiscoverRoutes)

@@ -39,6 +39,7 @@ func ensureMySQLSchema(ctx context.Context, db *sql.DB) error {
 		trackPlaceRecordSchema,
 		trackPlaceUsageSchema,
 		scenicSpotSchema,
+		scenicSpotBoundarySchema,
 		trackScenicSpotLinkSchema,
 		scenicSpotAuditSchema,
 		scenicSpotProviderUsageSchema,

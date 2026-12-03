@@ -18,6 +18,13 @@
     @media(max-width:560px){.scenic-search .search-name{flex-basis:100%;max-width:none}}
     .scenic-photo-source{min-height:16px;font-size:11px;line-height:16px;color:var(--admin-secondary-color);margin-bottom:4px}.scenic-photo-item{cursor:grab}.scenic-photo-item:active{cursor:grabbing}.scenic-photo-item.dragging{opacity:.45}.scenic-photo-item.drop-target,.scenic-photo-add-card.drop-target{outline:2px solid var(--admin-primary)}.scenic-photo-picker{display:grid;place-items:center;position:relative;width:100%;height:105px;border:1px dashed var(--admin-border-color);border-radius:5px;background:var(--admin-bg-surface-secondary);color:var(--admin-primary);cursor:pointer}.scenic-photo-picker:hover{border-color:var(--admin-primary);background:var(--admin-primary-lt)}.scenic-photo-picker svg{width:30px;height:30px}.scenic-photo-picker img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.scenic-photo-upload-controls{display:flex;justify-content:flex-end;margin-top:8px}.scenic-provider-hint{font-size:12px;color:var(--admin-secondary-color);font-weight:400}
     .scenic-coordinate-map{position:relative;height:280px;margin-top:10px;border:1px solid var(--admin-border-color);border-radius:8px;overflow:hidden;background:var(--admin-bg-surface-secondary)}.scenic-coordinate-map>#coordinateMapImage,.scenic-map-canvas{display:block;width:100%;height:280px}.scenic-coordinate-map>#coordinateMapImage{object-fit:cover}.scenic-map-canvas{position:absolute;inset:0}.scenic-map-canvas.selecting-location,.scenic-map-canvas.selecting-location *{cursor:crosshair!important}.scenic-coordinate-map[hidden]{display:none}.scenic-map-error{position:absolute;left:10px;bottom:10px;padding:6px 10px;border-radius:6px;background:#ffffffdf;color:var(--admin-secondary-color);font-size:12px;pointer-events:none}.scenic-map-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}.scenic-map-actions[hidden]{display:none}.scenic-map-actions .scenic-hint{font-size:12px}.scenic-map-help{font-size:12px;color:var(--admin-secondary-color);margin-top:5px}
+    .scenic-boundary-title{margin:0 0 2px;font-size:14px;font-weight:650}
+    .scenic-boundary-tools,.scenic-boundary-footer{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px}
+    .scenic-boundary-map{height:290px;margin-top:10px;border:1px solid var(--admin-border-color);border-radius:8px;overflow:hidden;background:var(--admin-bg-surface-secondary)}
+    .scenic-boundary-map.is-drawing,.scenic-boundary-map.is-drawing *{cursor:crosshair!important}
+    .scenic-boundary-footer{justify-content:space-between}.scenic-boundary-footer .scenic-hint{flex:1 1 180px;margin:0}
+    .scenic-boundary-options{display:flex;align-items:center;gap:8px;margin-top:8px}.scenic-boundary-options[hidden]{display:none}.scenic-boundary-options select{min-width:0;flex:1}
+    @media(max-width:620px){.scenic-boundary-map{height:235px}.scenic-boundary-footer .scenic-hint{flex-basis:100%}}
     .scenic-title-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.scenic-title-row h2{margin:0!important}.scenic-city-tag{font-size:13px}.scenic-detail-actions{display:flex;align-items:center;gap:14px;margin-top:5px}.scenic-detail-actions .scenic-hint{margin-left:2px}.scenic-copy-id{display:inline-flex;align-items:center;justify-content:center;padding:3px 4px!important;border:0!important;background:transparent!important;color:var(--admin-secondary-color)!important;box-shadow:none!important}.scenic-copy-id:hover{color:var(--admin-primary)!important;background:var(--admin-bg-surface-secondary)!important}.scenic-close-icon{padding:5px!important;line-height:0}
     .scenic-detail-sticky{position:sticky;top:-20px;z-index:20;margin:-20px -20px 14px;padding:14px 20px;background:var(--admin-bg-surface);border-bottom:1px solid var(--admin-border-color);box-shadow:0 5px 12px rgba(24,36,51,.06)}
     .scenic-related-table{min-width:920px}.scenic-related-table .track-preview img{width:64px;height:48px;object-fit:cover;border-radius:5px;background:var(--admin-bg-surface-secondary)}.scenic-related-table tbody tr{cursor:pointer}
@@ -269,6 +276,39 @@
 <div id="coordinateMap" class="scenic-coordinate-map" hidden><img id="coordinateMapImage" alt="景点位置地图" loading="lazy" /><div id="coordinateMapCanvas" class="scenic-map-canvas"></div><div id="coordinateMapError" class="scenic-map-error" hidden></div></div><div id="poiCandidatePanel" data-admin-write="scenic_spots" class="scenic-poi-panel" hidden><div class="scenic-poi-head"><strong id="poiCandidateTitle">附近高德景点</strong><button id="useClickedLocationBtn" type="button" class="btn btn-sm btn-outline-secondary">按此坐标新建</button></div><div id="poiCandidateList" class="scenic-poi-list"></div><section id="poiDraftPanel" class="scenic-poi-draft" hidden><strong>景点资料备选</strong><div class="scenic-poi-draft-fields mt-2"><span class="scenic-poi-draft-label">景点名</span><span id="poiDraftName">—</span><span class="scenic-poi-draft-label">分类</span><span id="poiDraftCategory">—</span><span class="scenic-poi-draft-label">简介</span><span id="poiDraftDescription" class="scenic-poi-draft-description">供应商未提供</span><span class="scenic-poi-draft-label">地址</span><span id="poiDraftAddress">—</span><span class="scenic-poi-draft-label">坐标 / POI ID</span><span id="poiDraftLocation">—</span></div><div id="providerPhotoPanel" class="scenic-provider-photo-panel" hidden><strong>备选图片</strong><div id="providerPhotoCandidates" class="scenic-provider-photo-grid"></div></div><div class="scenic-poi-draft-actions"><button id="applyPoiDraftBtn" type="button" class="btn btn-primary">一键代入资料及图片</button></div></section></div><div id="coordinateMapHelp" class="scenic-map-help" hidden>点击地图上的景点，或选点查找附近景点</div>
       </div>
     </section>
+    <section id="scenicBoundary" class="scenic-location full" aria-labelledby="scenicBoundaryTitle" hidden>
+      <div class="scenic-location-header">
+        <div>
+          <h3 id="scenicBoundaryTitle" class="scenic-boundary-title">园区范围</h3>
+          <div id="scenicBoundarySummary" class="scenic-hint">仅用于限制园内环线</div>
+        </div>
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="toggleScenicBoundary" aria-controls="scenicBoundaryContent" aria-expanded="false">查看范围</button>
+      </div>
+      <div id="scenicBoundaryContent" hidden>
+        <div class="scenic-boundary-tools" data-admin-write="scenic_spots">
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="findScenicBoundary">查找边界</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="drawScenicBoundary">地图绘制</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="importScenicBoundary">导入 GeoJSON</button>
+          <input type="file" id="scenicBoundaryFile" accept=".geojson,.json,application/geo+json,application/json" hidden>
+          <button type="button" class="btn btn-sm btn-ghost-secondary" id="undoScenicBoundaryPoint" hidden>撤销一点</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="finishScenicBoundaryDrawing" hidden>完成绘制</button>
+        </div>
+        <label class="scenic-boundary-options" id="scenicBoundaryOptions" data-admin-write="scenic_spots" hidden>候选范围
+          <select id="scenicBoundaryCandidates" class="form-select form-select-sm"></select>
+        </label>
+        <div id="scenicBoundaryMap" class="scenic-boundary-map" aria-label="园区范围地图"></div>
+        <div id="scenicBoundaryMapMessage" class="scenic-boundary-tools" hidden>
+          <span class="scenic-hint" id="scenicBoundaryMapError"></span>
+          <button type="button" class="btn btn-sm btn-outline-secondary" id="retryScenicBoundaryMap">重试地图</button>
+        </div>
+        <div class="scenic-boundary-footer">
+          <p class="scenic-hint" id="scenicBoundaryMessage" role="status"></p>
+          <button type="button" class="btn btn-sm btn-ghost-secondary" id="reloadScenicBoundary" hidden>重新读取</button>
+          <button type="button" class="btn btn-sm btn-ghost-secondary" id="resetScenicBoundary" data-admin-write="scenic_spots" hidden>放弃草稿</button>
+          <button type="button" class="btn btn-sm btn-primary" id="saveScenicBoundary" data-admin-write="scenic_spots" disabled>保存范围</button>
+        </div>
+      </div>
+    </section>
       <label class="full"><span class="scenic-description-heading"><span>简介</span><a id="generateDescriptionBtn" data-admin-write="scenic_spots" href="#" class="scenic-description-link">AI联网查询</a></span><textarea id="descriptionInput" class="form-control" rows="3" maxlength="8000"></textarea><small id="providerDescriptionHint" class="scenic-provider-hint" role="status"></small><div id="aiDescriptionCandidate" class="scenic-ai-candidate" hidden><div id="aiDescriptionCandidateText" class="scenic-ai-candidate-text"></div><div class="scenic-ai-candidate-actions"><button id="applyAiDescriptionBtn" data-admin-write="scenic_spots" type="button" class="btn btn-sm btn-primary">一键代入</button></div></div></label>
     </div>
     <section class="scenic-gallery mt-3" aria-labelledby="scenicGalleryTitle">
@@ -333,7 +373,7 @@
   <dialog id="discardScenicDialog" class="scenic-discard" aria-labelledby="discardScenicTitle">
     <form method="dialog">
       <h2 id="discardScenicTitle">放弃未保存的修改？</h2>
-      <p>关闭详情会丢失本次尚未保存的景点资料。</p>
+      <p>关闭详情会丢失本次尚未保存的修改。</p>
       <div class="d-flex justify-content-end gap-2">
         <button type="submit" value="keep" class="btn btn-outline-secondary" autofocus>继续编辑</button>
         <button type="submit" value="discard" class="btn btn-danger">放弃修改</button>
@@ -346,6 +386,7 @@
   <script src="/admin/static/track_detail_photos.js"></script>
   <script src="/admin/static/track_editor.js"></script><script src="/admin/static/admin_usage_charts.js"></script><script src="/admin/static/scenic_spot_charts.js"></script><script src="/admin/static/region_picker.js"></script>
   <script src="/admin/static/scenic_photo_zoom.js"></script><script src="/admin/static/scenic_user_photos.js"></script>
+<script src="/admin/static/scenic_boundary.js"></script>
 <script src="/admin/static/scenic_spots.js"></script>
 </body>
 </html>

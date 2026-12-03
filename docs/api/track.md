@@ -105,6 +105,14 @@ Android数据页将结果与当前账号isUploaded=0且已完成的本地记录�
 - 响应中的地址形如 `/api/v1/track/NO.00000001/previews/landscape_day?v=<source_version>`，客户端必须保留版本参数并携带业务 JWT。列表和详情仅构造地址，不同步拉取四张 OSS 图片。
 - 图片来源与文字随上传时的地图 provider / 语言固定；查看者切换语言不会重新生成底图。
 
+### 景点园区边界
+
+`GET /api/v1/track/discover/scenic-spots/:spot_id/boundary`（业务 JWT）
+
+`spot_id` 是景点目录 ID，归档、合并或不存在的景点返回 404。成功返回标准封套，`data` 包含 `spot_id` 和 `boundary`。目录未录入可靠轮廓时 `boundary` 为 `null`，不得当成景区经纬度包围盒。
+
+非空 `boundary` 包含 `coordinate_system`（当前为 `wgs84`）、`source`、`source_id`、`source_url`、`revision` 以及 GeoJSON `geometry`（`Polygon` 或 `MultiPolygon`，坐标经度在前，保留内洞）。为按需读取提供，不增大景点列表，也不调用第三方服务。优先读后台已确认的园区范围。颐和园未另行保存时仍使用试点数据，来源为 [OpenStreetMap way 29228773](https://www.openstreetmap.org/way/29228773)。边界仅用于限制园内候选，不改变景点识别、轨迹归属或路线组索引。
+
 ### 获取预览图片
 
 `GET /api/v1/track/:track_id/previews/:variant?v=<source_version>`，需要认证。`variant` 为上述四种 key（不带 `_url`）。作者可访问未删除的本人轨迹；其他用户仅可访问正常、已结束且已上传原始轨迹的记录。
