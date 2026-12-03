@@ -14,6 +14,7 @@ import (
 type DiscoverSpot struct {
 	ID          string                        `json:"id"`
 	Name        string                        `json:"name"`
+	Center      *models.TrackMapPoint         `json:"center,omitempty"`
 	ScenicGrade string                        `json:"scenic_grade,omitempty"`
 	TrackCount  int64                         `json:"track_count"`
 	Description string                        `json:"description,omitempty"`
@@ -243,7 +244,10 @@ func (s *TrackService) DiscoverSpots(ctx context.Context, cityCode, cursor strin
 		if cover == "" && !spot.PhotosEdited && ownedScenicPhotoURL(spot.CoverURL) {
 			cover = spot.CoverURL
 		}
-		page.Items = append(page.Items, DiscoverSpot{ID: spot.ID, Name: spot.Name, ScenicGrade: spot.ScenicGrade, TrackCount: item.count, Description: spot.Description, CoverURL: cover, SourceURL: source, Photos: photos})
+		page.Items = append(page.Items, DiscoverSpot{ID: spot.ID, Name: spot.Name,
+			Center:      scenicMapPoint(spot.Latitude, spot.Longitude, spot.CoordinateSystem),
+			ScenicGrade: spot.ScenicGrade, TrackCount: item.count, Description: spot.Description,
+			CoverURL: cover, SourceURL: source, Photos: photos})
 	}
 	page.HasMore = end < len(ranked)
 	if page.HasMore {
