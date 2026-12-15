@@ -83,7 +83,7 @@ func (s *TrackPlaceService) reconcileCompanionContentPage(ctx context.Context) e
 				if input.LocateAddr != nil {
 					addr = *input.LocateAddr
 				}
-				changed, e := writer.FillMissingCompanionLocation(ctx, t, city, addr)
+				changed, e := fillMissingCompanionLocation(ctx, writer, t, city, addr)
 				if e != nil {
 					return e
 				}

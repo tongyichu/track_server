@@ -206,7 +206,7 @@ Authorization: Bearer <token>
 | `description` | string | 否 | 兼容旧客户端的默认路线说明，最多 `1000` 字符；当前 Android 普通上传省略，由服务端 AI 异步生成；详情接口返回 |
 | `session_id` | string | 否 | 同行传同行会话 ID；个人运动传首次开始时生成并持久保存的 UUID。已完成轨迹按当前用户与该 ID 幂等，恢复和重试不得换 ID |
 | `city_code` | string | 否 | 城市 Code（标识轨迹所属城市） |
-| `locate_addr` | string | 否 | 轨迹的具体位置信息，最大长度 `255` 字符 |
+| `locate_addr` | string | 否 | 轨迹的具体位置信息，最大长度 `255` 字符。已完成的公开轨迹有原始文件时，后台索引任务尝试按起点补齐空地址、定位占位词和纯经纬度，返回城市及区县。未命中边界时保留原值，创建响应可能尚未补齐。 |
 | `track_type` | string | 否 | 轨迹类型，使用 `/track/types` 返回的英文 `type`：`hiking` / `running` / `climbing` / `riding` / `driving`；服务端兼容历史中文名输入，但入库会归一为英文 code |
 | `source_tag` | string | 否 | 轨迹来源/运营标签；允许值为空字符串或 `manual_seed`（人工录入冷启动轨迹），未传为空字符串 |
 | `coordinate_system` | string | 否 | 上传原始文件坐标系，例如 `WGS84` / `GCJ02` / `BD09`；Android 导出的 KML/KMZ 为 WGS84 |

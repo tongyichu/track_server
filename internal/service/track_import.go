@@ -13,7 +13,6 @@ import (
 	"time"
 
 	"github.com/tongyichu/track_server/internal/config"
-	"github.com/tongyichu/track_server/internal/maparea"
 	"github.com/tongyichu/track_server/internal/models"
 )
 
@@ -266,29 +265,16 @@ func importTrackElevationGain(points []models.TrackPoint) int {
 	return int(math.Round(gain))
 }
 
-// importTrackLocation 用内置行政区目录离线解析轨迹中位点所属区县，
-// 返回城市 Code 与展示地址；坐标统一先转为 GCJ02。
+// importTrackLocation 与地图分区统一使用转换后的轨迹起点。
 func importTrackLocation(points []models.TrackPoint, coordinateSystem string) (string, string) {
-	mid := points[len(points)/2]
-	gcj, err := mapPointToGCJ02(mid, coordinateSystem)
+	if len(points) == 0 {
+		return "", ""
+	}
+	gcj, err := mapPointToGCJ02(points[0], coordinateSystem)
 	if err != nil {
 		return "", ""
 	}
-	district := maparea.DefaultCatalog().ResolveDistrict(gcj.Latitude, gcj.Longitude)
-	if district == nil {
-		return "", ""
-	}
-	cityName := config.CityNameByCode(district.CityCode)
-	internalCityID := config.CanonicalCityCode(district.CityCode)
-	districtName := district.Name()
-	switch {
-	case cityName != "" && districtName != "" && cityName != districtName:
-		return internalCityID, cityName + districtName
-	case districtName != "":
-		return internalCityID, districtName
-	default:
-		return internalCityID, cityName
-	}
+	return TrackStartLocation(gcj.Latitude, gcj.Longitude)
 }
 
 // prepareImportUpload 决定上传内容：已是 KMZ（zip）时直接复用原文件；

@@ -118,6 +118,7 @@ track/create(is_running=false) 或 track upload/update 完成轨迹
   → 小批量 claim pending job
   → 通过 rawTrackCache + OSS_INTERNAL_ENDPOINT 下载/复用 raw track 本地缓存
   → 解析 JSON/GeoJSON 轨迹点，计算 bbox/中心点/起终点/简化折线
+  → 用已转为 GCJ02 的起点离线匹配行政区，补缺失城市和空白、定位占位词或纯经纬度地址；比对原始文件、版本、可见性和旧值，冲突后按任务重试
   → Upsert track_geo_indexes，任务标记 succeeded；失败则延迟重试
   → Scheduler(track_route_group，默认 TRACK_ROUTE_GROUP_CRON=0 4 * * *)
   → 全量读取 eligible track_geo_indexes，按 track_type 严格隔离；中心距离召回后按距离比例、正反向起终点、离散 Fréchet 折线相似度构建候选关系图
@@ -166,7 +167,7 @@ owner 可通过 `POST /api/v1/companion/session/:session_id/events` 上报成员
 [admin UI] /admin/tracks.html「批量导入」
   → POST /admin/api/tracks/import（multipart：files≤50、owner_user_id 必须内部人员、track_type、coordinate_system 默认 WGS84）
   → service.AdminTrackImportService 逐文件 parseTrackPointsFile 解析（JSON/GeoJSON/KML/KMZ）
-  → 计算距离/起止时间/耗时/爬升/均速；城市与 locate_addr 用 maparea 目录按中位点（转 GCJ02）离线解析
+  → 计算距离/起止时间/耗时/爬升/均速；城市与 locate_addr 用 maparea 目录按起点（转 GCJ02）离线解析
   → 非 KMZ 文件先转换为 gx:Track KMZ（客户端详情/地图只解析该格式），KMZ 原样保留
   → OSSTokenService.UploadUserObject 服务端直传原始文件到归属人用户目录，返回公开 URL
   → TrackService.CreateTrack（owner=归属人，source_tag=manual_seed，is_running=false）

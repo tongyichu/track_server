@@ -83,9 +83,22 @@ func repairCompanionTrackLocation(ctx context.Context, rooms repository.Companio
 	if input.LocateAddr != nil {
 		addr = *input.LocateAddr
 	}
-	changed, err := writer.FillMissingCompanionLocation(ctx, track, city, addr)
+	changed, err := fillMissingCompanionLocation(ctx, writer, track, city, addr)
 	if err != nil || !changed {
 		return track, err
 	}
 	return tracks.FindByID(ctx, track.ID)
+}
+
+func fillMissingCompanionLocation(ctx context.Context, writer repository.TrackLocationWriter, track *models.Track, city, addr string) (bool, error) {
+	if track.CityCode != "" {
+		city = track.CityCode
+	}
+	if track.LocateAddr != "" {
+		addr = track.LocateAddr
+	}
+	if city == track.CityCode && addr == track.LocateAddr {
+		return false, nil
+	}
+	return writer.UpdateTrackLocationIfUnchanged(ctx, track, city, addr)
 }

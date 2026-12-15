@@ -189,10 +189,21 @@ func (s *TrackMapIndexService) processJob(ctx context.Context, trackID string) e
 		if !updated {
 			return errors.New("track changed during raw coordinate repair")
 		}
-		track.CoordinateSystem = rawCoordinate
+		// 坐标修复更新了版本，位置回填必须基于同一原始文件的最新快照。
+		current, err := s.tracks.FindByID(ctx, trackID)
+		if err != nil {
+			return err
+		}
+		if !isTrackMapIndexEligible(current) || current.RawTrackURL != track.RawTrackURL || current.CoordinateSystem != rawCoordinate {
+			return errors.New("track changed after raw coordinate repair")
+		}
+		track = current
 	}
 	index, err := buildTrackGeoIndex(track, points)
 	if err != nil {
+		return err
+	}
+	if err := fillIndexedTrackLocation(ctx, s.tracks, track, index); err != nil {
 		return err
 	}
 	return s.repo.UpsertTrackGeoIndex(ctx, index)
