@@ -104,6 +104,24 @@ func (r *InMemoryTrackSubmissionRepository) ListByTrackIDs(_ context.Context, tr
 	return result, nil
 }
 
+func (r *InMemoryTrackSubmissionRepository) FindApprovedTrackIDs(ctx context.Context, trackIDs []string) (map[string]bool, error) {
+	approved := make(map[string]bool)
+	if len(trackIDs) == 0 {
+		return approved, nil
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for _, id := range trackIDs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if sub := r.byID[r.trackToID[id]]; sub != nil && sub.Status == models.TrackSubmissionStatusApproved {
+			approved[id] = true
+		}
+	}
+	return approved, nil
+}
+
 func (r *InMemoryTrackSubmissionRepository) ListApprovedTrackIDs(_ context.Context, limit int) ([]string, error) {
 	r.mu.RLock()
 	defer r.mu.RUnlock()

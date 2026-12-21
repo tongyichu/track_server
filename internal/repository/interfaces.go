@@ -124,6 +124,7 @@ type AdminTrackListFilter struct {
 	CityCode               string
 	CityCodes              []string
 	Status                 *models.TrackStatus
+	IsFeatured             *bool
 	UserIDs                []int64
 	Missing                string
 	PlaceCandidateTrackIDs []string
@@ -180,6 +181,7 @@ type TrackSubmissionRepository interface {
 	FindByTrackID(ctx context.Context, trackID string) (*models.TrackSubmission, error)
 	FindBySubmissionID(ctx context.Context, submissionID string) (*models.TrackSubmission, error)
 	ListByTrackIDs(ctx context.Context, trackIDs []string) (map[string]*models.TrackSubmission, error)
+	FindApprovedTrackIDs(ctx context.Context, trackIDs []string) (map[string]bool, error)
 	ListApprovedTrackIDs(ctx context.Context, limit int) ([]string, error)
 	List(ctx context.Context, filter models.TrackSubmissionListFilter) ([]*models.TrackSubmission, error)
 	Review(ctx context.Context, submissionID string, expectedRevision int64, status models.TrackSubmissionStatus, reviewer, reason string, now time.Time, event *models.TrackSubmissionEvent) error

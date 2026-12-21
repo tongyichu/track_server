@@ -1,10 +1,12 @@
 package service
 
 import (
+	"context"
 	"strings"
 
 	"github.com/tongyichu/track_server/internal/config"
 	"github.com/tongyichu/track_server/internal/models"
+	"github.com/tongyichu/track_server/internal/repository"
 )
 
 func buildTrackLabels(shape, sport string, spot *models.TrackPrimaryScenicSpot, featured ...bool) []models.TrackLabel {
@@ -56,4 +58,38 @@ func buildTrackDisplayLabels(shape, sport string, spot *models.TrackPrimarySceni
 	labels = append(labels, base[:index]...)
 	labels = append(labels, models.TrackLabel{Type: "companion", Value: true, Code: "companion", Name: "与友同行", NameEN: "With Friends", ThemeColor: config.TrackCompanionLabelColor, ThemeColorDark: config.TrackCompanionLabelColorDark})
 	return append(labels, base[index:]...)
+}
+
+// FillAdminTrackLabels projects the current page's labels without exposing submission details.
+func (s *TrackService) FillAdminTrackLabels(ctx context.Context, tracks []*models.Track) error {
+	ids := make([]string, 0, len(tracks))
+	refs := make([]repository.CompanionTrackReference, 0, len(tracks))
+	for _, track := range tracks {
+		if track != nil {
+			ids = append(ids, track.ID)
+			refs = append(refs, repository.CompanionTrackReference{TrackID: track.ID, SessionID: track.SessionID, UserID: track.UserID})
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	companions, err := s.companionTrackIDs(ctx, refs)
+	if err != nil {
+		return err
+	}
+	var approved map[string]bool
+	if s.submissions != nil {
+		approved, err = s.submissions.ApprovedTrackIDs(ctx, ids)
+		if err != nil {
+			return err
+		}
+	}
+	spots := s.primaryScenicSpots(ctx, ids)
+	for _, track := range tracks {
+		if track != nil {
+			track.IsCompanion = companions[track.ID]
+			track.Labels = buildTrackDisplayLabels(track.ShapeLabel, track.TrackType, spots[track.ID], approved[track.ID], track.IsCompanion)
+		}
+	}
+	return nil
 }

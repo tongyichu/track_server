@@ -205,7 +205,7 @@
 | 申请邮件找回 | POST | `/admin/api/password-recovery/request` | 否 | [admin-accounts.md](admin-accounts.md) |
 | 验证邮件并重新设置密码 | POST | `/admin/api/password-recovery/complete` | 否 | [admin-accounts.md](admin-accounts.md) |
 | 最近后台操作日志及对象名称（按操作人和操作类型筛选） | GET | `/admin/api/audit-logs` | 管理员 session | [admin-accounts.md](admin-accounts.md) |
-| 后台轨迹列表（标题/编号搜索、运动类型/省市/缺项筛选及各缺项计数） | GET | `/admin/api/tracks` | 轨迹查看 | [admin-tracks.md](admin-tracks.md) |
+| 后台轨迹列表（标题/编号搜索、运动类型/省市/状态/是否精品/缺项筛选、各缺项计数及标签） | GET | `/admin/api/tracks` | 轨迹查看 | [admin-tracks.md](admin-tracks.md) |
 | 后台轨迹类型与贡献用户前十（天/周/月） | GET | `/admin/api/tracks/statistics` | 轨迹查看 | [admin-tracks.md](admin-tracks.md#轨迹类型与用户贡献统计) |
 | 后台地图模式路线组列表（城市、区县、景点分组） | GET | `/admin/api/route-groups` | 地图模式查看 | [后台路线组聚合](../admin-workflows.md#运营聚合路线) |
 | 后台地图模式完整地区目录（含已完成公开成员的路线组） | GET | `/admin/api/route-groups?view=directory` | 地图模式查看 | [后台路线组聚合](../admin-workflows.md#运营聚合路线) |

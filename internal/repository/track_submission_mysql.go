@@ -178,6 +178,32 @@ func (r *MySQLTrackSubmissionRepository) ListByTrackIDs(ctx context.Context, tra
 	return result, nil
 }
 
+func (r *MySQLTrackSubmissionRepository) FindApprovedTrackIDs(ctx context.Context, trackIDs []string) (map[string]bool, error) {
+	approved := make(map[string]bool)
+	if len(trackIDs) == 0 {
+		return approved, nil
+	}
+	args := make([]any, 1, len(trackIDs)+1)
+	args[0] = models.TrackSubmissionStatusApproved
+	for _, id := range trackIDs {
+		args = append(args, id)
+	}
+	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(trackIDs)), ",")
+	rows, err := r.db.QueryContext(ctx, "SELECT track_id FROM track_submissions WHERE status=? AND track_id IN ("+placeholders+")", args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		approved[id] = true
+	}
+	return approved, rows.Err()
+}
+
 func (r *MySQLTrackSubmissionRepository) ListApprovedTrackIDs(ctx context.Context, limit int) ([]string, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 100

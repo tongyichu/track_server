@@ -116,15 +116,15 @@
           <label>用户名 <input id="userNameFilter" class="form-control" type="search" placeholder="用户名关键词" /></label>
           <div class="track-search-actions">
             <button id="searchBtn" type="submit" class="btn btn-primary">搜索</button>
-            <button id="trackFiltersToggle" type="button" class="btn btn-outline-secondary" aria-expanded="false" aria-controls="trackFilterFields">筛选</button>
             <button id="refreshBtn" type="button" class="btn btn-outline-secondary">刷新</button>
           </div>
         </div>
-        <div id="trackFilterFields" class="track-filter-fields" hidden>
+        <div class="track-filter-fields">
           <label>运动类型 <select id="trackTypeFilter" class="form-select" disabled><option value="">全部运动类型</option></select></label>
           <label>省份 <select id="provinceFilter" class="form-select"><option value="">全部省份</option></select></label>
           <label>城市 <select id="cityFilter" class="form-select"><option value="">全部城市</option></select></label>
           <label>状态 <select id="statusFilter" class="form-select"><option value="">未下架</option><option value="1">公开</option><option value="2">私密</option><option value="0">已下架</option></select></label>
+          <label>是否精品 <select id="featuredFilter" class="form-select"><option value="">全部</option><option value="1">精品</option><option value="0">非精品</option></select></label>
           <label>资料缺项 <select id="missingFilter" class="form-select"><option value="">全部</option><option value="place_candidate">待确认景点</option><option value="scenic_spot">未关联景点</option><option value="description">缺简介</option><option value="city">缺城市</option><option value="previews">缺预览图</option></select></label>
         </div>
       </form>
@@ -141,7 +141,8 @@
           <thead>
             <tr>
               <th scope="col">轨迹</th>
-              <th scope="col" class="track-desktop-meta">地区 / 类型</th>
+              <th scope="col" class="track-desktop-meta">地区</th>
+              <th scope="col" class="track-labels-cell">标签</th>
               <th scope="col" class="track-desktop-meta">归属人</th>
               <th scope="col" class="track-preview-cell">轨迹图</th>
               <th scope="col" class="track-status-cell">状态</th>

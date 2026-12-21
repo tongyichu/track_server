@@ -21,6 +21,7 @@ type InMemoryTrackRepository struct {
 	tracks                map[string]*models.Track
 	nextTrackSeq          uint64
 	adminScenicSpots      *MemoryScenicSpotRepository
+	adminSubmissions      *InMemoryTrackSubmissionRepository
 }
 
 // InMemoryTrackWaypointRepository is an in-memory implementation of TrackWaypointRepository.

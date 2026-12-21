@@ -82,6 +82,29 @@ func (r *MongoTrackSubmissionRepository) ListByTrackIDs(ctx context.Context, tra
 	return result, cur.Err()
 }
 
+func (r *MongoTrackSubmissionRepository) FindApprovedTrackIDs(ctx context.Context, trackIDs []string) (map[string]bool, error) {
+	approved := make(map[string]bool)
+	if len(trackIDs) == 0 {
+		return approved, nil
+	}
+	query := bson.M{"track_id": bson.M{"$in": trackIDs}, "status": models.TrackSubmissionStatusApproved}
+	cur, err := r.collection.Find(ctx, query, options.Find().SetProjection(bson.M{"track_id": 1, "_id": 0}))
+	if err != nil {
+		return nil, err
+	}
+	defer cur.Close(ctx)
+	for cur.Next(ctx) {
+		var row struct {
+			TrackID string `bson:"track_id"`
+		}
+		if err := cur.Decode(&row); err != nil {
+			return nil, err
+		}
+		approved[row.TrackID] = true
+	}
+	return approved, cur.Err()
+}
+
 func (r *MongoTrackSubmissionRepository) ListApprovedTrackIDs(ctx context.Context, limit int) ([]string, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 100

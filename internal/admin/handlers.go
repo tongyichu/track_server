@@ -1486,6 +1486,15 @@ func (h *Handler) ListTracks(ctx context.Context, c *app.RequestContext) {
 	userName := strings.TrimSpace(string(c.Query("user_name")))
 	cityCode := strings.TrimSpace(string(c.Query("city_code")))
 	statusRaw := strings.TrimSpace(string(c.Query("status")))
+	var isFeatured *bool
+	if raw := strings.TrimSpace(string(c.Query("is_featured"))); raw != "" {
+		if raw != "1" && raw != "0" {
+			c.JSON(http.StatusBadRequest, utils.H{"error": "invalid is_featured"})
+			return
+		}
+		value := raw == "1"
+		isFeatured = &value
+	}
 	missing := strings.TrimSpace(string(c.Query("missing")))
 	if !repository.ValidAdminTrackMissingFilter(missing) {
 		c.JSON(http.StatusBadRequest, utils.H{"error": "invalid missing field filter"})
@@ -1560,7 +1569,7 @@ func (h *Handler) ListTracks(ctx context.Context, c *app.RequestContext) {
 		c.JSON(http.StatusInternalServerError, utils.H{"error": "track list filters not configured"})
 		return
 	}
-	filter := repository.AdminTrackListFilter{Title: title, Keyword: keyword, TrackType: trackType, CityCode: cityCode, Status: status, UserIDs: matchedUserIDs, Missing: missing}
+	filter := repository.AdminTrackListFilter{Title: title, Keyword: keyword, TrackType: trackType, CityCode: cityCode, Status: status, IsFeatured: isFeatured, UserIDs: matchedUserIDs, Missing: missing}
 	if cityCode == "" && provinceCode != "" {
 		filter.CityCodes = adminCityCodesOfProvince(provinceCode)
 	}
@@ -1591,6 +1600,12 @@ func (h *Handler) ListTracks(ctx context.Context, c *app.RequestContext) {
 	}
 	if candidateCountsUnavailable {
 		delete(missingCounts, "place_candidate")
+	}
+	if h.trackSvc != nil {
+		if err := h.trackSvc.FillAdminTrackLabels(ctx, items); err != nil {
+			c.JSON(http.StatusInternalServerError, utils.H{"error": err.Error()})
+			return
+		}
 	}
 	h.decorateAdminTrackAssetURLs(ctx, items)
 	userIDs := make([]int64, 0, len(items))

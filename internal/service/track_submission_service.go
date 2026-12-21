@@ -493,15 +493,5 @@ func (s *TrackSubmissionService) PublicForTrack(ctx context.Context, trackID str
 }
 
 func (s *TrackSubmissionService) ApprovedTrackIDs(ctx context.Context, trackIDs []string) (map[string]bool, error) {
-	result := make(map[string]bool)
-	items, err := s.repo.ListByTrackIDs(ctx, trackIDs)
-	if err != nil {
-		return nil, err
-	}
-	for trackID, sub := range items {
-		if sub != nil && sub.Status == models.TrackSubmissionStatusApproved {
-			result[trackID] = true
-		}
-	}
-	return result, nil
+	return s.repo.FindApprovedTrackIDs(ctx, trackIDs)
 }

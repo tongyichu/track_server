@@ -48,11 +48,11 @@ func (r *MySQLTrackRepository) CountAdminTrackMissing(ctx context.Context, filte
 
 func (r *MongoTrackRepository) CountAdminTrackMissing(ctx context.Context, filter AdminTrackListFilter) (map[string]int64, error) {
 	counts := emptyAdminTrackMissingCounts()
-	pipeline := mongo.Pipeline{
-		{{Key: "$match", Value: adminTrackMongoBase(filter)}},
-		{{Key: "$lookup", Value: bson.M{"from": "track_scenic_spot_links", "localField": "_id", "foreignField": "_id", "as": "_admin_links"}}},
-		{{Key: "$lookup", Value: bson.M{"from": "scenic_spots", "localField": "_admin_links.scenic_spot_id", "foreignField": "_id", "as": "_admin_spots"}}},
-	}
+	pipeline := adminTrackMongoPipeline(adminTrackMongoBase(filter), filter)
+	pipeline = append(pipeline,
+		bson.D{{Key: "$lookup", Value: bson.M{"from": "track_scenic_spot_links", "localField": "_id", "foreignField": "_id", "as": "_admin_links"}}},
+		bson.D{{Key: "$lookup", Value: bson.M{"from": "scenic_spots", "localField": "_admin_links.scenic_spot_id", "foreignField": "_id", "as": "_admin_spots"}}},
+	)
 	conditions := adminTrackMissingMongoConditions(filter)
 	facets := bson.M{"all": mongo.Pipeline{{{Key: "$count", Value: "total"}}}}
 	for _, key := range adminTrackMissingKeys {
@@ -85,6 +85,7 @@ func (r *InMemoryTrackRepository) CountAdminTrackMissing(ctx context.Context, fi
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
+	featured := r.adminFeaturedTrackIDs(filter)
 	linked := r.adminLinkedScenicTracks("scenic_spot")
 	candidates := make(map[string]bool, len(filter.PlaceCandidateTrackIDs))
 	for _, id := range filter.PlaceCandidateTrackIDs {
@@ -105,7 +106,7 @@ func (r *InMemoryTrackRepository) CountAdminTrackMissing(ctx context.Context, fi
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if !adminTrackMatchesBase(track, filter, users, cities) {
+		if !adminTrackMatchesBase(track, filter, users, cities, featured) {
 			continue
 		}
 		counts["all"]++

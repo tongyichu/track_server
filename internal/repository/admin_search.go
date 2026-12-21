@@ -10,9 +10,39 @@ import (
 	"github.com/tongyichu/track_server/internal/models"
 )
 
-func adminTrackMatchesBase(track *models.Track, filter AdminTrackListFilter, userIDs map[int64]struct{}, cityCodes map[string]struct{}) bool {
+func (r *InMemoryTrackRepository) SetAdminTrackSubmissionRepository(submissions *InMemoryTrackSubmissionRepository) {
+	r.mu.Lock()
+	r.adminSubmissions = submissions
+	r.mu.Unlock()
+}
+
+func (r *InMemoryTrackRepository) adminFeaturedTrackIDs(filter AdminTrackListFilter) map[string]bool {
+	if filter.IsFeatured == nil {
+		return nil
+	}
+	r.mu.RLock()
+	submissions := r.adminSubmissions
+	r.mu.RUnlock()
+	if submissions == nil {
+		return nil
+	}
+	submissions.mu.RLock()
+	defer submissions.mu.RUnlock()
+	approved := make(map[string]bool)
+	for _, sub := range submissions.byID {
+		if sub != nil && sub.Status == models.TrackSubmissionStatusApproved {
+			approved[sub.TrackID] = true
+		}
+	}
+	return approved
+}
+
+func adminTrackMatchesBase(track *models.Track, filter AdminTrackListFilter, userIDs map[int64]struct{}, cityCodes map[string]struct{}, featured map[string]bool) bool {
 	wantDeleted := filter.Status != nil && *filter.Status == models.TrackStatusDeleted
 	if track == nil {
+		return false
+	}
+	if filter.IsFeatured != nil && featured[track.ID] != *filter.IsFeatured {
 		return false
 	}
 	if wantDeleted != (track.Status == models.TrackStatusDeleted) {
@@ -53,6 +83,7 @@ func (r *InMemoryTrackRepository) ListAdminTracks(ctx context.Context, filter Ad
 	if limit <= 0 {
 		limit = 20
 	}
+	featured := r.adminFeaturedTrackIDs(filter)
 	linked := r.adminLinkedScenicTracks(filter.Missing)
 	candidates := make(map[string]bool, len(filter.PlaceCandidateTrackIDs))
 	for _, id := range filter.PlaceCandidateTrackIDs {
@@ -74,7 +105,7 @@ func (r *InMemoryTrackRepository) ListAdminTracks(ctx context.Context, filter Ad
 		if err := ctx.Err(); err != nil {
 			return nil, 0, err
 		}
-		if !adminTrackMatchesBase(track, filter, userIDs, cityCodes) {
+		if !adminTrackMatchesBase(track, filter, userIDs, cityCodes, featured) {
 			continue
 		}
 		if !adminTrackMatchesMissing(track, filter.Missing, linked[track.ID], candidates[track.ID]) {

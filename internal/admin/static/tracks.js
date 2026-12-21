@@ -29,7 +29,27 @@
     return '';
   }
 
-  function trackCells(it) {
+  function renderTrackLabels(cell, labels) {
+    var group = document.createElement('div');
+    group.className = 'track-labels';
+    (labels || []).forEach(function (label) {
+      if (!label || !label.value || !label.name) return;
+      var badge = document.createElement('span');
+      badge.className = 'track-type-badge';
+      var sport = label.type === 'sport' && typeVisuals[label.code];
+      var color = /^#[0-9a-f]{6}$/i.test(label.theme_color) ? label.theme_color : (sport && sport.color) || '#64748b';
+      badge.style.setProperty('--track-type-color', color);
+      if (sport && sport.icon) badge.innerHTML = sport.icon;
+      var name = document.createElement('span');
+      name.textContent = label.name;
+      badge.appendChild(name);
+      group.appendChild(badge);
+    });
+    if (!group.childElementCount) group.textContent = '—';
+    cell.appendChild(group);
+  }
+
+  function trackCells(it, showLabels) {
     var type = typeVisuals[it.track_type] || { color: '#64748b', icon: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 8v8m-4-4h8"/></svg>' };
     var screenshotURL = safeImageURL(it.preview_images && it.preview_images.landscape_day_url);
     var screenshotCell = screenshotURL
@@ -43,9 +63,10 @@
     var user = esc(it.user_name || '未知用户');
     return '<td class="track-title-cell"><button type="button" class="track-row-title" aria-haspopup="dialog" title="' + title + '">' + title + '</button>' +
         '<span class="track-id">' + esc(it.id) + '</span>' +
-        '<span class="track-compact-meta">' + city + ' · ' + typeName + ' · ' + user + '</span></td>' +
+        '<span class="track-compact-meta">' + city + ' · ' + (showLabels ? '' : typeName + ' · ') + user + '</span></td>' +
         '<td class="track-desktop-meta"><span class="track-row-city" title="' + esc(it.city_code || '') + '">' + city + '</span>' +
-        '<span class="track-type-badge" style="--track-type-color:' + type.color + '">' + type.icon + '<span>' + typeName + '</span></span></td>' +
+        (showLabels ? '</td><td class="track-labels-cell"></td>' :
+          '<span class="track-type-badge" style="--track-type-color:' + type.color + '">' + type.icon + '<span>' + typeName + '</span></span></td>') +
         '<td class="track-desktop-meta"><span class="track-user">' + avatar + '<span>' + user + '</span></span></td>' +
         '<td class="track-preview-cell">' + screenshotCell + '</td>' +
         '<td class="track-status-cell"><span class="badge ' + statusClass + '">' + esc(statusText(it.status)) + '</span></td>';
@@ -76,6 +97,7 @@
   var cityFilter = document.getElementById('cityFilter');
   var provinceFilter = document.getElementById('provinceFilter');
   var statusFilter = document.getElementById('statusFilter');
+  var featuredFilter = document.getElementById('featuredFilter');
   var missingFilter = document.getElementById('missingFilter');
   var pageRequest = 0;
   var pageController = null;
@@ -108,7 +130,6 @@
   }
   setupDisclosure('trackImportToggle', 'trackImportPanel');
   setupDisclosure('trackStatsToggle', 'trackStatsPanel');
-  setupDisclosure('trackFiltersToggle', 'trackFilterFields');
 
   refreshBtn.addEventListener('click', function () {
     resetSearch();
@@ -142,7 +163,7 @@
     prevBtn.disabled = true; nextBtn.disabled = true;
   });
   document.getElementById('trackClearFilters').addEventListener('click', function () {
-    trackTypeFilter.value = ''; statusFilter.value = ''; missingFilter.value = '';
+    trackTypeFilter.value = ''; statusFilter.value = ''; featuredFilter.value = ''; missingFilter.value = '';
     provinceFilter.value = ''; populateCityOptions(cityOptions, '');
     if (regionPicker) { regionPicker.close(); regionPicker.sync(); }
     lookupStatus.hidden = true; resetSearch(); titleFilter.focus();
@@ -154,6 +175,7 @@
     resetSearch();
   });
   statusFilter.addEventListener('change', resetSearch);
+  featuredFilter.addEventListener('change', resetSearch);
   missingFilter.addEventListener('change', resetSearch);
   prevBtn.addEventListener('click', function () {
     if (pageIndex <= 0) return;
@@ -187,18 +209,20 @@
 
   function renderTrackRows(items) {
     var rows = items.map(function (item) {
-      var markup = trackCells(item), cached = renderedTrackRows.get(item.id);
-      if (cached && cached.markup === markup) return cached.row;
+      var markup = trackCells(item, true), cached = renderedTrackRows.get(item.id);
+      var labelsKey = JSON.stringify(item.labels);
+      if (cached && cached.markup === markup && cached.labelsKey === labelsKey) return cached.row;
       var row = document.createElement('tr'); row.innerHTML = markup;
+      renderTrackLabels(row.querySelector('.track-labels-cell'), item.labels);
       row.dataset.trackId = item.id;
       row.setAttribute('data-no-preview', '');
-      renderedTrackRows.set(item.id, { markup: markup, row: row }); return row;
+      renderedTrackRows.set(item.id, { markup: markup, labelsKey: labelsKey, row: row }); return row;
     });
     var ids = new Set(items.map(function (item) { return item.id; }));
     renderedTrackRows.forEach(function (_, id) { if (!ids.has(id)) renderedTrackRows.delete(id); });
     if (!rows.length) {
       var empty = document.createElement('tr'), cell = document.createElement('td');
-      cell.colSpan = 5; cell.className = 'track-empty'; cell.textContent = '当前筛选条件下暂无轨迹'; empty.appendChild(cell); rows.push(empty);
+      cell.colSpan = 6; cell.className = 'track-empty'; cell.textContent = '当前筛选条件下暂无轨迹'; empty.appendChild(cell); rows.push(empty);
     }
     var wanted = new Set(rows);
     Array.from(tbody.children).forEach(function (row) { if (!wanted.has(row)) row.remove(); });
@@ -214,7 +238,7 @@
     trackListError.hidden = true; trackListError.textContent = '';
     var hints = { scenic_spot: '未关联景点包含正常的非景区轨迹，可结合其他条件筛选。', previews: '四种日夜预览图中任意一张缺失，即视为预览图不完整。' };
     var selected = function (select) { return select.value ? select.selectedOptions[0]?.textContent : ''; };
-    var labels = [selected(trackTypeFilter), selected(cityFilter) || selected(provinceFilter), selected(statusFilter), missingFilter.value && missingLabels[missingFilter.value]];
+    var labels = [selected(trackTypeFilter), selected(cityFilter) || selected(provinceFilter), selected(statusFilter), selected(featuredFilter), missingFilter.value && missingLabels[missingFilter.value]];
     var params = new URLSearchParams();
     params.set('limit', String(pageSize));
     if (searchKeyword) params.set('q', searchKeyword);
@@ -223,6 +247,7 @@
     if (provinceFilter.value) params.set('province_code', provinceFilter.value);
     if (cityFilter.value) params.set('city_code', cityFilter.value);
     if (statusFilter.value) params.set('status', statusFilter.value);
+    if (featuredFilter.value) params.set('is_featured', featuredFilter.value);
     var countsKey = params.toString();
     if (missingCountsKey !== countsKey) { renderMissingCounts(null); document.getElementById('missingCountsError').hidden = true; }
     if (missingFilter.value) params.set('missing', missingFilter.value);

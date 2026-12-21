@@ -307,11 +307,6 @@ func main() {
 	if scenicSpotRepo == nil {
 		scenicSpotRepo = repository.NewMemoryScenicSpotRepository()
 	}
-	if memoryTracks, ok := trackRepo.(*repository.InMemoryTrackRepository); ok {
-		if memorySpots, ok := scenicSpotRepo.(*repository.MemoryScenicSpotRepository); ok {
-			memoryTracks.SetAdminScenicSpotRepository(memorySpots)
-		}
-	}
 	if trackPlaceRepo == nil {
 		trackPlaceRepo = repository.NewMemoryTrackPlaceRepository()
 	}
@@ -323,6 +318,14 @@ func main() {
 	}
 	if trackSubmissionRepo == nil {
 		trackSubmissionRepo = repository.NewInMemoryTrackSubmissionRepository()
+	}
+	if memoryTracks, ok := trackRepo.(*repository.InMemoryTrackRepository); ok {
+		if memorySpots, ok := scenicSpotRepo.(*repository.MemoryScenicSpotRepository); ok {
+			memoryTracks.SetAdminScenicSpotRepository(memorySpots)
+		}
+		if memorySubmissions, ok := trackSubmissionRepo.(*repository.InMemoryTrackSubmissionRepository); ok {
+			memoryTracks.SetAdminTrackSubmissionRepository(memorySubmissions)
+		}
 	}
 	if recommendationRepo == nil {
 		recommendationRepo = repository.NewInMemoryRecommendationRepository()

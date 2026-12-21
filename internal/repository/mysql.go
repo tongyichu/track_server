@@ -2392,6 +2392,14 @@ func adminTrackSQLBase(filter AdminTrackListFilter) (string, []any) {
 		base = `FROM track_records WHERE status = ?`
 		args = []any{models.TrackStatusDeleted}
 	}
+	if filter.IsFeatured != nil {
+		base += " AND "
+		if !*filter.IsFeatured {
+			base += "NOT "
+		}
+		base += "EXISTS (SELECT 1 FROM track_submissions ts WHERE ts.track_id = track_records.id AND ts.status = ?)"
+		args = append(args, models.TrackSubmissionStatusApproved)
+	}
 	if condition, values := adminTrackMissingSQL(filter); condition != "" {
 		base += " AND (" + condition + ")"
 		args = append(args, values...)

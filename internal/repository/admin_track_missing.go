@@ -127,23 +127,42 @@ func adminTrackMissingMongoConditions(filter AdminTrackListFilter) map[string]bs
 	}
 }
 
-func (r *MongoTrackRepository) listAdminTracksWithMissing(ctx context.Context, base bson.M, filter AdminTrackListFilter, cursor *models.TrackListCursor, limit int) ([]*models.Track, int64, error) {
+func adminTrackMongoPipeline(base bson.M, filter AdminTrackListFilter) mongo.Pipeline {
 	pipeline := mongo.Pipeline{{{Key: "$match", Value: base}}}
+	if filter.IsFeatured == nil {
+		return pipeline
+	}
+	op := "$eq"
+	if !*filter.IsFeatured {
+		// $ne also includes tracks with no submission.
+		op = "$ne"
+	}
+	return append(pipeline,
+		bson.D{{Key: "$lookup", Value: bson.M{"from": "track_submissions", "localField": "_id", "foreignField": "track_id", "as": "_admin_submission"}}},
+		bson.D{{Key: "$match", Value: bson.M{"_admin_submission.status": bson.M{op: models.TrackSubmissionStatusApproved}}}},
+		bson.D{{Key: "$project", Value: bson.M{"_admin_submission": 0}}},
+	)
+}
+
+func (r *MongoTrackRepository) listAdminTracksWithJoins(ctx context.Context, base bson.M, filter AdminTrackListFilter, cursor *models.TrackListCursor, limit int) ([]*models.Track, int64, error) {
+	pipeline := adminTrackMongoPipeline(base, filter)
 	if filter.Missing == "any" || filter.Missing == "scenic_spot" {
 		pipeline = append(pipeline,
 			bson.D{{Key: "$lookup", Value: bson.M{"from": "track_scenic_spot_links", "localField": "_id", "foreignField": "_id", "as": "_admin_links"}}},
 			bson.D{{Key: "$lookup", Value: bson.M{"from": "scenic_spots", "localField": "_admin_links.scenic_spot_id", "foreignField": "_id", "as": "_admin_spots"}}},
 		)
 	}
-	conditions := adminTrackMissingMongoConditions(filter)
-	condition := conditions[filter.Missing]
-	if filter.Missing == "any" {
-		condition = bson.M{"$or": bson.A{conditions["description"], conditions["city"], conditions["previews"], conditions["scenic_spot"], conditions["place_candidate"]}}
+	if filter.Missing != "" {
+		conditions := adminTrackMissingMongoConditions(filter)
+		condition := conditions[filter.Missing]
+		if filter.Missing == "any" {
+			condition = bson.M{"$or": bson.A{conditions["description"], conditions["city"], conditions["previews"], conditions["scenic_spot"], conditions["place_candidate"]}}
+		}
+		if condition == nil {
+			return nil, 0, ErrForbidden
+		}
+		pipeline = append(pipeline, bson.D{{Key: "$match", Value: condition}}, bson.D{{Key: "$project", Value: bson.M{"_admin_links": 0, "_admin_spots": 0}}})
 	}
-	if condition == nil {
-		return nil, 0, ErrForbidden
-	}
-	pipeline = append(pipeline, bson.D{{Key: "$match", Value: condition}}, bson.D{{Key: "$project", Value: bson.M{"_admin_links": 0, "_admin_spots": 0}}})
 	items := mongo.Pipeline{}
 	if cursor != nil && !cursor.StartTime.IsZero() {
 		items = append(items, bson.D{{Key: "$match", Value: bson.M{"$or": bson.A{bson.M{"start_time": bson.M{"$lt": cursor.StartTime}}, bson.M{"start_time": cursor.StartTime, "_id": bson.M{"$lt": cursor.ID}}}}}})

@@ -537,8 +537,8 @@ func (r *MongoTrackRepository) ListAdminTracks(ctx context.Context, filter Admin
 		limit = 20
 	}
 	query := adminTrackMongoBase(filter)
-	if filter.Missing != "" {
-		return r.listAdminTracksWithMissing(ctx, query, filter, cursor, limit)
+	if filter.Missing != "" || filter.IsFeatured != nil {
+		return r.listAdminTracksWithJoins(ctx, query, filter, cursor, limit)
 	}
 	var total int64
 	total, err := r.collection.CountDocuments(ctx, query)
