@@ -327,15 +327,27 @@ table.data.table .btn { white-space: nowrap; }
 .track-results-heading { margin-bottom: 12px; }
 .track-results-heading h2 { margin: 0; }
 .track-search { margin-bottom: 10px; }
-.track-search-fields { display: grid; align-items: end; gap: 8px 12px; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) auto; }
-.track-filter-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-top: 12px; }
-.track-search label { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; color: var(--admin-secondary-color); font-size: 12px; }
-.track-search .form-control, .track-search .form-select { width: 100%; min-width: 0; margin: 0; }
-.track-filter-fields > label { max-width: 100%; }
-.track-filter-fields > label > .form-select { width: auto; min-width: 88px; }
-.track-filter-fields > .admin-region-field { flex: 0 1 200px; gap: 4px; min-width: 0; }
-.track-applied-filters { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 8px; overflow-wrap: anywhere; }
-.track-applied-filters .btn { padding: 0; }
+.track-search-fields { display: grid; align-items: end; gap: 8px 12px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr) auto; }
+.track-search-fields label { display: flex; flex-direction: column; gap: 4px; min-width: 0; margin: 0; color: var(--admin-secondary-color); font-size: 12px; }
+.track-search-fields .form-control, .track-search-fields .form-select { width: 100%; min-width: 0; margin: 0; }
+.track-search-region { display: flex; min-width: 0; gap: 6px; }
+.track-search-region > label, .track-search-region > .admin-region-field { flex: 1; min-width: 0; gap: 4px; }
+.track-filter-fields { margin-top: 14px; border-bottom: 1px solid var(--admin-border-color); }
+.track-filter-row { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 8px; padding: 5px 0; border-top: 1px solid var(--admin-border-color); }
+.track-filter-row > span { font-size: 13px; line-height: 30px; color: var(--admin-secondary-color); }
+.track-filter-options { display: flex; flex-wrap: wrap; gap: 3px 6px; }
+.track-filter-options label { position: relative; margin: 0; cursor: pointer; }
+.track-filter-options input[type="radio"] { position: absolute; width: 1px; height: 1px; margin: 0; clip-path: inset(50%); }
+.track-filter-options label > span { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 56px; padding: 0 10px; line-height: 30px; font-size: 13px; font-weight: 400; color: var(--admin-body-color); border-radius: var(--admin-border-radius); }
+.track-filter-options small { font-size: 12px; color: var(--admin-secondary-color); font-variant-numeric: tabular-nums; }
+.track-filter-options label:hover > span { background: var(--admin-bg-surface-secondary); }
+.track-filter-options input:checked + span { background: var(--admin-primary-lt); color: var(--admin-primary); font-weight: 600; }
+.track-filter-options input:checked + span small { color: inherit; }
+.track-filter-options input:focus-visible + span { outline: 2px solid var(--admin-primary); outline-offset: 1px; }
+@media (max-width: 1023px) {
+  .track-search-fields { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .track-search-actions { grid-column: 1 / -1; }
+}
 .track-pagination { justify-content: space-between; margin-top: 12px; }
 .track-results .track-results-table { min-width: 0; margin-bottom: 0; scroll-margin-top: 68px; }
 .track-management table.data th, .track-management table.data td { vertical-align: middle; }
@@ -586,9 +598,11 @@ table.data td.companion-table-state { padding: 32px 14px; color: var(--admin-sec
   .admin-toolbar label { width: 100%; align-items: flex-start; flex-direction: column; gap: 4px; }
   .admin-toolbar .form-control, .admin-toolbar .form-select { width: 100%; min-width: 0; }
   .track-search-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .track-filter-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .track-filter-fields > label > .form-select { width: 100%; min-width: 0; }
-  .track-search-actions { grid-column: 1 / -1; }
+  .track-search-region { grid-column: 1 / -1; }
+  .track-filter-row { grid-template-columns: 56px minmax(0, 1fr); gap: 4px; }
+  .track-filter-options { gap: 2px; }
+  .track-filter-row > span, .track-filter-options label > span { line-height: 36px; }
+  .track-filter-options label > span { min-width: 0; padding: 0 8px; }
   .track-compact-meta { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .track-management table.track-results-table.admin-card-table tbody tr {
     display: grid; grid-template-columns: minmax(0, 1fr) 48px 40px; align-items: center; gap: 6px;

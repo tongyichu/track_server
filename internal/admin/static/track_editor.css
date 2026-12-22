@@ -119,7 +119,7 @@
   .admin-track-editor .admin-track-metrics dl > div { grid-column: auto; }
 }
 @media (max-width: 480px) {
-  .admin-track-editor .admin-track-basic-fields { grid-template-columns: minmax(0, 1fr); }
+  .admin-track-editor .admin-track-basic .admin-track-basic-fields { grid-template-columns: minmax(0, 1fr); }
   .admin-track-editor .admin-track-label-summary, .admin-track-editor .admin-track-workout-row { gap: 6px; }
   .admin-track-editor .admin-track-label-caption { flex-basis: 54px; }
   .admin-track-editor .admin-track-coordinate { margin-left: 0; flex-wrap: wrap; }

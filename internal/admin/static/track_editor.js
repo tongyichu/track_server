@@ -191,7 +191,7 @@
         source_feedback_id: options.sourceFeedbackID || undefined,
         session_id: values.session_id, title: values.title, city_code: values.city_code,
         shape_label: values.shape_label !== (track.shape_label || '') ? values.shape_label : undefined,
-        locate_addr: values.locate_addr, track_type: values.track_type, source_tag: values.source_tag,
+        locate_addr: values.locate_addr, track_type: values.track_type,
         coordinate_system: values.coordinate_system,
         description: values.description !== (track.description || '') ? values.description : undefined,
         status: Number(values.status)
@@ -221,9 +221,7 @@
         const typeNames = { hiking: '徒步', running: '跑步', climbing: '爬山', riding: '骑行', driving: '自驾' };
         const typeFields = Object.keys(typeNames).map(value => ({ value, label: typeNames[value] }));
         if (track.track_type && !typeNames[track.track_type]) typeFields.push({ value: track.track_type, label: track.track_type });
-        const sourceFields = [{ value: '', label: '用户录制（默认）' }, { value: 'manual_seed', label: '人工导入' }];
         const coordinateFields = [{ value: '', label: '未设置' }, { value: 'WGS84', label: 'WGS84（GPS / 国际坐标）' }, { value: 'GCJ02', label: 'GCJ02（高德 / 国内坐标）' }, { value: 'BD09', label: 'BD09（百度坐标）' }];
-        if (track.source_tag && !sourceFields.some(item => item.value === track.source_tag)) sourceFields.push({ value: track.source_tag, label: '历史值（' + track.source_tag + '）' });
         if (track.coordinate_system && !coordinateFields.some(item => item.value === track.coordinate_system)) coordinateFields.push({ value: track.coordinate_system, label: '历史值（' + track.coordinate_system + '）' });
         isDeleted = track.status === 0;
         const labelAbort = new AbortController();
@@ -457,9 +455,9 @@
             const basic = document.createElement('section'); basic.className = 'admin-track-basic full';
             const basicTitle = document.createElement('h3'); basicTitle.textContent = '基本信息';
             const basicFields = document.createElement('div'); basicFields.className = 'admin-track-basic-fields';
-            ['title', 'city_code', 'status', 'locate_addr', 'user_name', 'source_tag', 'session_id'].forEach(name => {
+            ['title', 'city_code', 'status', 'locate_addr', 'user_name', 'session_id'].forEach(name => {
               const group = view.form.elements[name].parentNode;
-              if (['title', 'locate_addr', 'session_id'].includes(name)) group.classList.add('admin-track-field-wide');
+              if (['title', 'locate_addr'].includes(name)) group.classList.add('admin-track-field-wide');
               basicFields.appendChild(group);
             });
             basic.append(basicTitle, basicFields);
@@ -575,7 +573,6 @@
             { name: 'city_code', label: '城市', type: 'select', value: track.city_code, options: cityFields },
             { name: 'locate_addr', label: '位置描述', value: track.locate_addr, maxLength: 512 },
             { name: 'track_type', label: '运动类型', type: 'select', value: track.track_type, options: typeFields },
-            { name: 'source_tag', label: '来源标签', type: 'select', value: track.source_tag, options: sourceFields },
             { name: 'coordinate_system', label: '坐标系', type: 'select', value: track.coordinate_system, options: coordinateFields, onChange: function (value) { if (mapPreview) mapPreview.setCoordinateSystem(value); } },
             { name: 'description', label: '路线说明', type: 'textarea', value: track.description, maxLength: 4000, full: true },
             { name: 'status', label: '可见状态', type: 'select', value: track.status, options: [{ value: 0, label: '已下架' }, { value: 1, label: '公开' }, { value: 2, label: '私密' }].filter(item => (item.value === 0) === isDeleted) }

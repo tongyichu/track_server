@@ -112,26 +112,37 @@
       </div>
       <form id="trackSearchForm" class="track-search">
         <div class="track-search-fields">
+          <div class="track-search-region">
+            <label>省份 <select id="provinceFilter" class="form-select"><option value="">全部省份</option></select></label>
+            <label>城市 <select id="cityFilter" class="form-select"><option value="">全部城市</option></select></label>
+          </div>
           <label>轨迹标题或编号 <input id="titleFilter" class="form-control" type="search" placeholder="标题或部分编号" /></label>
           <label>用户名 <input id="userNameFilter" class="form-control" type="search" placeholder="用户名关键词" /></label>
           <div class="track-search-actions">
             <button id="searchBtn" type="submit" class="btn btn-primary">搜索</button>
             <button id="refreshBtn" type="button" class="btn btn-outline-secondary">刷新</button>
+            <button id="trackClearFilters" type="button" class="btn btn-link">重置筛选</button>
           </div>
         </div>
         <div class="track-filter-fields">
-          <label>运动类型 <select id="trackTypeFilter" class="form-select" disabled><option value="">全部运动类型</option></select></label>
-          <label>省份 <select id="provinceFilter" class="form-select"><option value="">全部省份</option></select></label>
-          <label>城市 <select id="cityFilter" class="form-select"><option value="">全部城市</option></select></label>
-          <label>状态 <select id="statusFilter" class="form-select"><option value="">未下架</option><option value="1">公开</option><option value="2">私密</option><option value="0">已下架</option></select></label>
-          <label>是否精品 <select id="featuredFilter" class="form-select"><option value="">全部</option><option value="1">精品</option><option value="0">非精品</option></select></label>
-          <label>资料缺项 <select id="missingFilter" class="form-select"><option value="">全部</option><option value="place_candidate">待确认景点</option><option value="scenic_spot">未关联景点</option><option value="description">缺简介</option><option value="city">缺城市</option><option value="previews">缺预览图</option></select></label>
+          <div class="track-filter-row">
+            <span id="trackTypeCaption">运动类型</span>
+            <div class="track-filter-options" id="trackTypeFilter" role="radiogroup" aria-labelledby="trackTypeCaption"></div>
+          </div>
+          <div class="track-filter-row">
+            <span id="statusCaption">可见状态</span>
+            <div class="track-filter-options" id="statusFilter" role="radiogroup" aria-labelledby="statusCaption"></div>
+          </div>
+          <div class="track-filter-row">
+            <span id="featuredCaption">是否精品</span>
+            <div class="track-filter-options" id="featuredFilter" role="radiogroup" aria-labelledby="featuredCaption"></div>
+          </div>
+          <div class="track-filter-row">
+            <span id="missingCaption">资料缺项</span>
+            <div class="track-filter-options" id="missingFilter" role="radiogroup" aria-labelledby="missingCaption"></div>
+          </div>
         </div>
       </form>
-      <div id="trackAppliedFilters" class="track-applied-filters" hidden>
-        <span id="trackFilterSummary" class="hint" role="status"></span>
-        <button id="trackClearFilters" type="button" class="btn btn-sm btn-link">清除筛选</button>
-      </div>
       <p id="trackLookupStatus" class="hint" role="status" hidden></p>
       <p id="missingHint" class="hint" hidden></p>
       <p id="missingCountsError" class="text-secondary" role="status" hidden>部分缺项数量暂不可用，请刷新重试。</p>

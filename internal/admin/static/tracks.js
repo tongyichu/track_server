@@ -84,7 +84,7 @@
   var pageIndex = 0;
   var lastNextCursor = null;
   var totalCount = 0;
-  var searchKeyword = '', searchUserName = '', openingByID = false, regionPicker;
+  var searchKeyword = '', searchUserName = '', openingByID = false;
 
   var tbody = document.getElementById('trackList');
   var prevBtn = document.getElementById('prevBtn');
@@ -96,6 +96,7 @@
   var trackTypeFilter = document.getElementById('trackTypeFilter');
   var cityFilter = document.getElementById('cityFilter');
   var provinceFilter = document.getElementById('provinceFilter');
+  var regionPicker = AdminRegionPicker.enhance(provinceFilter, cityFilter, []);
   var statusFilter = document.getElementById('statusFilter');
   var featuredFilter = document.getElementById('featuredFilter');
   var missingFilter = document.getElementById('missingFilter');
@@ -104,20 +105,51 @@
   var renderedTrackRows = new Map();
   var trackTypeOptionsKey = '';
   var missingCountsKey = '';
-  var missingLabels = { '': '全部', place_candidate: '待确认景点', scenic_spot: '未关联景点', description: '缺简介', city: '缺城市', previews: '缺预览图' };
+  var filterGroups = [trackTypeFilter, statusFilter, featuredFilter, missingFilter];
+
+  function filterValue(group) {
+    return group.querySelector('input:checked')?.value || '';
+  }
+
+  function renderOptions(group, options) {
+    var selected = filterValue(group);
+    var labels = options.map(function (option) {
+      var label = document.createElement('label');
+      var input = document.createElement('input');
+      input.type = 'radio';
+      input.name = group.id + 'Choice';
+      input.value = option[0];
+      input.checked = input.value === selected;
+      var text = document.createElement('span');
+      text.textContent = option[1];
+      if (group === missingFilter) text.appendChild(document.createElement('small'));
+      label.append(input, text);
+      return label;
+    });
+    group.replaceChildren(...labels);
+    if (!group.querySelector('input:checked')) group.querySelector('input').checked = true;
+  }
+
+  renderOptions(trackTypeFilter, [['', '全部']]);
+  renderOptions(statusFilter, [['', '未下架'], ['1', '公开'], ['2', '私密'], ['0', '已下架']]);
+  renderOptions(featuredFilter, [['', '全部'], ['1', '精品'], ['0', '非精品']]);
+  renderOptions(missingFilter, [
+    ['', '全部'], ['place_candidate', '待确认景点'], ['scenic_spot', '未关联景点'],
+    ['description', '缺简介'], ['city', '缺城市'], ['previews', '缺预览图']
+  ]);
+
   function renderMissingCounts(counts) {
-    Array.from(missingFilter.options).forEach(function (option) {
-      var value = counts && counts[option.value || 'all'];
+    missingFilter.querySelectorAll('label').forEach(function (label) {
+      var key = label.querySelector('input').value || 'all';
+      var value = counts && counts[key];
       var count = typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value.toLocaleString() : '—';
-      var label = missingLabels[option.value] + '（' + count + '）';
-      if (option.textContent !== label) option.textContent = label;
+      var target = label.querySelector('small');
+      if (target.textContent !== count) target.textContent = count;
     });
   }
   var trackListError = document.getElementById('trackListError');
   var pageHint = document.getElementById('pageHint');
   var totalHint = document.getElementById('totalHint');
-  var appliedFilters = document.getElementById('trackAppliedFilters');
-  var filterSummary = document.getElementById('trackFilterSummary');
   var lookupStatus = document.getElementById('trackLookupStatus');
   var resultsTable = document.getElementById('trackResultsTable');
 
@@ -163,20 +195,18 @@
     prevBtn.disabled = true; nextBtn.disabled = true;
   });
   document.getElementById('trackClearFilters').addEventListener('click', function () {
-    trackTypeFilter.value = ''; statusFilter.value = ''; featuredFilter.value = ''; missingFilter.value = '';
+    titleFilter.value = ''; userNameFilter.value = '';
+    filterGroups.forEach(function (group) { group.querySelector('input').checked = true; });
     provinceFilter.value = ''; populateCityOptions(cityOptions, '');
-    if (regionPicker) { regionPicker.close(); regionPicker.sync(); }
+    regionPicker.close(); regionPicker.sync();
     lookupStatus.hidden = true; resetSearch(); titleFilter.focus();
   });
-  trackTypeFilter.addEventListener('change', resetSearch);
+  filterGroups.forEach(function (group) { group.addEventListener('change', resetSearch); });
   cityFilter.addEventListener('change', resetSearch);
   provinceFilter.addEventListener('change', function () {
     populateCityOptions(cityOptions, provinceFilter.value);
     resetSearch();
   });
-  statusFilter.addEventListener('change', resetSearch);
-  featuredFilter.addEventListener('change', resetSearch);
-  missingFilter.addEventListener('change', resetSearch);
   prevBtn.addEventListener('click', function () {
     if (pageIndex <= 0) return;
     pageIndex -= 1;
@@ -194,16 +224,13 @@
     if (!Array.isArray(types)) return;
     var key = JSON.stringify(types);
     if (key === trackTypeOptionsKey) return;
-    var selected = trackTypeFilter.value;
-    var options = [new Option('全部运动类型', '')];
+    var options = [['', '全部']];
     types.forEach(function (type) {
       if (!type.code || !type.name) return;
       typeNameByCode[type.code] = type.name;
-      options.push(new Option(type.name, type.code));
+      options.push([type.code, type.name]);
     });
-    trackTypeFilter.replaceChildren.apply(trackTypeFilter, options);
-    trackTypeFilter.value = options.some(function (option) { return option.value === selected; }) ? selected : '';
-    trackTypeFilter.disabled = options.length <= 1;
+    renderOptions(trackTypeFilter, options);
     trackTypeOptionsKey = key;
   }
 
@@ -237,20 +264,20 @@
     prevBtn.disabled = true; nextBtn.disabled = true;
     trackListError.hidden = true; trackListError.textContent = '';
     var hints = { scenic_spot: '未关联景点包含正常的非景区轨迹，可结合其他条件筛选。', previews: '四种日夜预览图中任意一张缺失，即视为预览图不完整。' };
-    var selected = function (select) { return select.value ? select.selectedOptions[0]?.textContent : ''; };
-    var labels = [selected(trackTypeFilter), selected(cityFilter) || selected(provinceFilter), selected(statusFilter), selected(featuredFilter), missingFilter.value && missingLabels[missingFilter.value]];
+    var sport = filterValue(trackTypeFilter), status = filterValue(statusFilter);
+    var featured = filterValue(featuredFilter), missing = filterValue(missingFilter);
     var params = new URLSearchParams();
     params.set('limit', String(pageSize));
     if (searchKeyword) params.set('q', searchKeyword);
     if (searchUserName) params.set('user_name', searchUserName);
-    if (trackTypeFilter.value) params.set('track_type', trackTypeFilter.value);
+    if (sport) params.set('track_type', sport);
     if (provinceFilter.value) params.set('province_code', provinceFilter.value);
     if (cityFilter.value) params.set('city_code', cityFilter.value);
-    if (statusFilter.value) params.set('status', statusFilter.value);
-    if (featuredFilter.value) params.set('is_featured', featuredFilter.value);
+    if (status) params.set('status', status);
+    if (featured) params.set('is_featured', featured);
     var countsKey = params.toString();
     if (missingCountsKey !== countsKey) { renderMissingCounts(null); document.getElementById('missingCountsError').hidden = true; }
-    if (missingFilter.value) params.set('missing', missingFilter.value);
+    if (missing) params.set('missing', missing);
     var cur = cursorStack[pageIndex];
     if (cur) {
       params.set('cursor_start_time', cur.start_time);
@@ -270,15 +297,12 @@
       lastNextCursor = data.next_cursor || null;
       renderTrackRows(items);
       var hint = document.getElementById('missingHint');
-      hint.textContent = hints[missingFilter.value] || '';
+      hint.textContent = hints[missing] || '';
       hint.hidden = !hint.textContent;
-      var summary = labels.filter(Boolean).join(' · ');
-      filterSummary.textContent = summary ? '生效筛选 · ' + summary : '';
-      appliedFilters.hidden = !summary;
       prevBtn.disabled = pageIndex <= 0;
       nextBtn.disabled = !lastNextCursor;
       pageHint.textContent = '第 ' + (pageIndex + 1) + ' 页（' + items.length + ' 条）';
-      totalHint.textContent = '共 ' + totalCount + ' 条' + (statusFilter.value ? '' : '未下架') + '轨迹';
+      totalHint.textContent = '共 ' + totalCount + ' 条' + (status ? '' : '未下架') + '轨迹';
       if (scrollToResults === true) resultsTable.scrollIntoView({ block: 'start' });
     } catch (error) {
       if (request !== pageRequest || controller.signal.aborted) return;
@@ -376,7 +400,7 @@
       data.filter(function (item) { return item.level === 'province'; })
         .forEach(function (item) { provinceFilter.add(new Option(item.name, item.code)); });
       populateCityOptions(data, '');
-      regionPicker = AdminRegionPicker.enhance(provinceFilter, cityFilter, data);
+      regionPicker.setRegions(data);
       return data;
     } catch (err) {
       AdminUI.alert('城市列表加载失败: ' + (err.message || err), 'danger');
