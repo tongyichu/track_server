@@ -128,10 +128,11 @@
 
 ## 轨迹详情、重新识别与人工候选放宽
 
-`GET /admin/api/tracks/:track_id` 返回 `{code:0,data:{track, user_name, user_id_text, geo?}}`：
+`GET /admin/api/tracks/:track_id` 返回 `{code:0,data:{track, user_name, avatar_url, user_id_text, geo?}}`：
 
 - `track`：轨迹持久化字段；`track.primary_scenic_spot={id,name}` 为当前主景点（自动归属或人工确认），无则省略。
 - `user_name`：按持久化归属人查询的用户名（昵称），找不到或昵称为空时为“未知用户”；仅展示，不允许修改归属。
+- `avatar_url` 返回上传者的后台静态头像地址。只读本地资源，未缓存时返回默认头像，找不到用户时为空字符串。
 - `user_id_text`：字符串用户 ID，保留兼容；新版表单不展示或提交。
 - `geo`：地图索引简化轨迹线 `{simplified_polyline, coordinate_system, start_lat/lng, end_lat/lng}`，坐标为 GCJ02，可直接在高德地图绘制；无索引时省略。
 - `scenic_spot_id`：当前持久化主景点关联的内部 ID，无关联为空字符串；包括已归档景点的历史关联。读取失败时不返回此字段，前端禁用地图设置，不能把旧 `place-*` 标识当作内部关联 ID。
@@ -186,7 +187,7 @@
 
 ### user_id 精度约定
 
-`GET /admin/api/tracks/:track_id` 额外返回 `user_id_text`（归属人 ID 的字符串形式）。轨迹归属人 ID 为 18 位 int64，经 JavaScript `Number` 往返会被精度截断（如 `…288` 变 `…300`），新版编辑弹窗只读展示 `user_name`，不展示或提交用户 ID；`PUT /admin/api/tracks/:track_id` 的 `user_id` 按 `json.Number` 解析，接受字符串或数字字面量。轨迹地图视野在弹窗可见后校准并限制最大缩放。
+`GET /admin/api/tracks/:track_id` 额外返回 `user_id_text`（归属人 ID 的字符串形式）。轨迹归属人 ID 为 18 位 int64，经 JavaScript `Number` 往返会被精度截断（如 `…288` 变 `…300`），新版编辑抽屉只读展示 `user_name` 和 `avatar_url`，不展示或提交用户 ID；`PUT /admin/api/tracks/:track_id` 的 `user_id` 按 `json.Number` 解析，接受字符串或数字字面量。轨迹地图视野在弹窗可见后校准并限制最大缩放。
 
 ## 编辑字段与坐标预览
 
@@ -222,9 +223,9 @@
 
 无地图轨迹的客户端生成格式为透明背景 SVG（`TrackLineSvgGenerator`，原文件使用固定浅绿色）。后台 `no_map` 读取 SVG 时只复制安全的矢量几何与布局属性，用 `TrackDisplayLabels` 的 sport.theme_color（权威来源 `DefaultTrackTypeConfigs`）渲染线条，不修改原文件或源缓存。可选 `track_type` 参数仅用于预览：切换表单轨迹类型后即时换色，保存才修改类型；不传时按已存类型着色。未知运动类型无主题色时保留原图，历史位图仍按原图展示。SVG 限 8 MiB，移除脚本、样式及外部资源，无法解析返回 422；空资源仍显示“无”。
 
-[共享轨迹详情抽屉](../admin-ui.md#共享轨迹详情布局)左侧展示地图和运动数据，右侧为基本信息、图案、景点和路线说明。图案和运动类型随表单保存，景点关联即时生效。随拍独占一行，底部为预览、文件与同行会话 ID。窄屏改为单列。
+[共享轨迹详情抽屉](../admin-ui.md#共享轨迹详情布局)左侧展示地图、上传者和运动数据，右侧为基本信息、图案、景点和路线说明。图案和运动类型随表单保存，景点关联即时生效。随拍独占一行，底部为预览、文件与同行会话 ID。窄屏改为单列。
 
-共享轨迹编辑表单只读显示归属用户名 `user_name`，保存不提交 `user_id` 或 `user_name`。来源标签 `source_tag`、描述来源 `description_source`、描述规则版本 `description_rule_version`、轨迹进行状态 `is_running` 不展示且不随表单提交；说明实际改动时由服务端标记 manual，未改动则保留原值。`PUT /admin/api/tracks/:track_id` 仅兼容旧页面回传原归属人；不同 ID 或非法 ID 返回 400，不允许通过后台转移归属。
+共享轨迹编辑表单只读显示上传者昵称与头像，保存不提交 `user_id`、`user_name` 或 `avatar_url`。来源标签 `source_tag`、描述来源 `description_source`、描述规则版本 `description_rule_version`、轨迹进行状态 `is_running` 不展示且不随表单提交；说明实际改动时由服务端标记 manual，未改动则保留原值。`PUT /admin/api/tracks/:track_id` 仅兼容旧页面回传原归属人；不同 ID 或非法 ID 返回 400，不允许通过后台转移归属。
 
 开始/结束时间、时长、距离、热量、累计爬升和平均速度只读展示，时间固定北京时间。表单不再提交这七个文件指标，`PUT /admin/api/tracks/:track_id` 对显式提交其中任一字段返回400，不允许通过后台修改文件指标；不影响录制/上传业务API。旧版截图不再展示或提供`legacy`资源类型（400），后台回传`track_screenshot_url`也返回400。
 

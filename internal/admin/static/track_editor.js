@@ -152,6 +152,32 @@
     return section;
   }
 
+  function trackOwner(track, payload) {
+    const row = document.createElement('div'); row.className = 'admin-track-owner';
+    const name = document.createElement('span');
+    name.className = 'admin-track-owner-name';
+    name.textContent = (payload.user_name || '').trim() || '未知用户';
+    name.title = '上传用户：' + name.textContent;
+    const avatar = document.createElement('span'); avatar.className = 'admin-track-avatar';
+    avatar.setAttribute('aria-hidden', 'true');
+    avatar.textContent = Array.from(name.textContent)[0];
+    const url = payload.avatar_url || '';
+    if (url.startsWith('/admin/api/static/avatars/') || url.startsWith('/admin/api/static/default_avatars/')) {
+      const image = document.createElement('img');
+      image.alt = ''; image.dataset.noPreview = 'true'; image.decoding = 'async';
+      image.addEventListener('error', () => image.remove(), { once: true });
+      image.src = url;
+      avatar.appendChild(image);
+    }
+    const time = document.createElement('span');
+    const end = AdminTime.date(track.start_time) === AdminTime.date(track.end_time)
+      ? AdminTime.time(track.end_time) : AdminTime.dateTime(track.end_time);
+    time.textContent = AdminTime.dateTime(track.start_time) + ' — ' + end;
+    time.title = '运动时间（北京时间）';
+    row.append(avatar, name, time);
+    return row;
+  }
+
   function trackMetrics(track) {
     const section = document.createElement('section'); section.className = 'admin-track-metrics';
     section.setAttribute('aria-label', '轨迹数据');
@@ -177,10 +203,8 @@
     });
     const secondary = document.createElement('div');
     const speed = number(track.avg_speed_kmh), calories = number(track.calories_burned);
-    const end = AdminTime.date(track.start_time) === AdminTime.date(track.end_time)
-      ? AdminTime.time(track.end_time) : AdminTime.dateTime(track.end_time);
     for (const text of ['均速 ' + speed + (speed === '—' ? '' : ' 公里/小时'),
-      '热量 ' + calories + (calories === '—' ? '' : ' 千卡'), AdminTime.dateTime(track.start_time) + ' — ' + end]) {
+      '热量 ' + calories + (calories === '—' ? '' : ' 千卡')]) {
       const item = document.createElement('span'); item.textContent = text;
       secondary.appendChild(item);
     }
@@ -241,12 +265,14 @@
       saved = result;
     }
     const values = await window.AdminUI.form({
-      title: '轨迹详情 · ' + trackID, sheet: true,
+      title: '轨迹详情', sheet: true,
       wide: true, className: 'admin-track-editor', waitForHidden: true,
-      load: async function (signal) {
+      load: async function (signal, opened) {
         const trackResponse = await fetch('/admin/api/tracks/' + encodeURIComponent(trackID), { signal: signal });
         if (!trackResponse.ok) throw new Error(trackResponse.status === 404 ? '该轨迹已删除或不存在' : '读取轨迹详情失败: ' + trackResponse.status);
+        // Fetch during entry, but keep map setup and form layout off the animation frames.
         const trackPayload = ((await trackResponse.json()).data) || {};
+        await opened;
         if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
         track = trackPayload.track || trackPayload;
         const cities = Array.isArray(options.cities) ? options.cities.slice() : [];
@@ -260,7 +286,6 @@
         const coordinateFields = [{ value: '', label: '未设置' }, { value: 'WGS84', label: 'WGS84' }, { value: 'GCJ02', label: 'GCJ02' }, { value: 'BD09', label: 'BD09' }];
         if (track.coordinate_system && !coordinateFields.some(item => item.value === track.coordinate_system)) coordinateFields.push({ value: track.coordinate_system, label: '历史值（' + track.coordinate_system + '）' });
         isDeleted = track.status === 0;
-        const labelAbort = new AbortController();
         let labelBadges = null, placeCandidates = null, mapPreview = null;
         let detailLayout, detailContent, shapeFields, patternPicker, patternValue, patternAdd, patternActions;
         let editorForm;
@@ -275,7 +300,7 @@
           labelBadges.hidden = !labelBadges.childElementCount;
         }
         function updateScenicSpot(data) {
-          if (labelAbort.signal.aborted) return;
+          if (signal.aborted) return;
           track.primary_scenic_spot = data.primary_scenic_spot || null;
           trackPayload.scenic_spot_id = data.scenic_spot_id;
           const labels = (track.labels || []).filter(label => label.type !== 'scenic_spot');
@@ -288,23 +313,23 @@
           if (mapPreview) mapPreview.setScenicSpot(track.primary_scenic_spot, data.scenic_spot_id);
         }
         async function refreshScenicSpot() {
-          const response = await fetch('/admin/api/tracks/' + encodeURIComponent(trackID), { signal: labelAbort.signal });
+          const response = await fetch('/admin/api/tracks/' + encodeURIComponent(trackID), { signal: signal });
           const result = await response.json();
           if (!response.ok) throw new Error(result.error || '景点标签刷新失败');
           const data = result.data;
           updateScenicSpot({ primary_scenic_spot: data.track.primary_scenic_spot, labels: data.track.labels, scenic_spot_id: data.scenic_spot_id, place_recognition_status: data.place_recognition_status });
         }
         async function notifyScenicSpotChanged() {
-          if (!labelAbort.signal.aborted && typeof options.onSaved === 'function') await options.onSaved();
+          if (!signal.aborted && typeof options.onSaved === 'function') await options.onSaved();
         }
-        const photoPanel = isDeleted || track.is_running ? null : AdminTrackPhotos.create(trackID, labelAbort.signal, photos => mapPreview?.setPhotos(photos));
+        const photoPanel = isDeleted || track.is_running ? null : AdminTrackPhotos.create(trackID, signal, photos => mapPreview?.setPhotos(photos));
         if (photoPanel) {
           photoPanel.onLocate = photo => mapPreview?.locatePhoto(photo);
           photoPanel.onReviewed = options.onPhotoReviewed;
         }
         const sport = (track.labels || []).find(label => label.type === 'sport');
         mapPreview = window.AdminTrackMapPreview ? window.AdminTrackMapPreview.create(trackPayload.geo, {
-          trackID: trackID, coordinateSystem: track.coordinate_system,
+          trackID: trackID, coordinateSystem: track.coordinate_system, signal,
           strokeColor: sport?.theme_color, strokeColorDark: sport?.theme_color_dark, photoPanel,
           scenicSpotID: trackPayload.scenic_spot_id, primaryScenicSpot: track.primary_scenic_spot,
           canAssignScenicSpot: !readOnly && !isDeleted && window.AdminAccess.can('scenic_spots', true) && typeof trackPayload.scenic_spot_id === 'string',
@@ -312,7 +337,7 @@
           onScenicSpotRefresh: refreshScenicSpot,
           onNearbyResults: function (state) { if (placeCandidates) placeCandidates.showNearby(state); }
         }) : null;
-        const assets = trackAssets(trackID, track, labelAbort.signal, !readOnly && !isDeleted, options.onSaved);
+        const assets = trackAssets(trackID, track, signal, !readOnly && !isDeleted, options.onSaved);
         function setupRouteDescription(view) {
           const input = view.form.elements.description;
           input.rows = 2;
@@ -405,11 +430,7 @@
             const recordID = document.createElement('span');
             recordID.className = 'admin-track-record-id';
             recordID.textContent = trackID;
-            const owner = document.createElement('span');
-            owner.className = 'admin-track-owner';
-            owner.textContent = trackPayload.user_name || '未知用户';
-            owner.title = '上传用户：' + owner.textContent;
-            header.append(recordID, labelBadges, owner);
+            header.append(recordID, labelBadges);
             view.root.setAttribute('aria-label', '轨迹详情 ' + trackID);
             if (isDeleted) view.root.querySelector('.modal-footer [type=submit]')?.classList.replace('btn-primary', 'btn-danger');
             view.form.prepend(detailLayout);
@@ -498,7 +519,7 @@
             }
             loadCities();
           },
-          onClosed: function () { labelAbort.abort(); if (mapPreview) mapPreview.dispose(); if (placeCandidates) placeCandidates.dispose(); },
+          onClosed: function () { if (mapPreview) mapPreview.dispose(); if (placeCandidates) placeCandidates.dispose(); },
           waitForHidden: true,
           confirmText: isDeleted ? '彻底删除' : '保存修改',
           onSubmit: readOnly || isDeleted ? null : saveTrack,
@@ -556,7 +577,7 @@
             const route = document.createElement('section');
             route.className = 'admin-track-route';
             if (mapPreview) route.appendChild(mapPreview);
-            route.appendChild(trackMetrics(track));
+            route.append(trackOwner(track, trackPayload), trackMetrics(track));
             wrapper.append(route, content);
             return wrapper;
           })(),

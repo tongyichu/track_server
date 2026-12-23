@@ -65,24 +65,53 @@
       root.classList.add('admin-sheet');
       this.panel = root.querySelector('.modal-dialog');
       this.panel.classList.add('modal-dialog-scrollable');
+      this.shade = document.createElement('div');
+      this.shade.className = 'admin-sheet-shade';
+      this.shade.setAttribute('aria-hidden', 'true');
+      root.prepend(this.shade);
+      const options = { signal: this.events.signal };
+      root.addEventListener('admin:dialog-shown', () => this.enter(), options);
+      // Native cancel can be non-cancelable on a programmatically opened dialog.
+      root.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || event.target.closest('dialog') !== root) return;
+        event.preventDefault();
+        this.hide();
+      }, options);
     }
 
-    finishClose() {
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches || !this.panel.animate) {
-        super.finishClose();
-        return;
-      }
-      this.panel.inert = true;
-      const slide = this.panel.animate(
-        [{ transform: getComputedStyle(this.panel).transform }, { transform: 'translateX(100%)' }],
-        { duration: 180, easing: 'ease-in', fill: 'forwards' }
+    enter() {
+      // Let showModal focus the close button before translating it off screen.
+      this.root.scrollLeft = 0;
+      if (!this.panel.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const timing = { duration: 300, easing: 'cubic-bezier(.3,0,.2,1)', fill: 'both' };
+      this.slide = this.panel.animate(
+        [{ transform: 'translate3d(calc(100% + 32px),0,0)' }, { transform: 'none' }], timing
       );
-      const finish = () => {
-        super.finishClose();
-        slide.cancel();
-        this.panel.inert = false;
-      };
-      slide.finished.then(finish, finish);
+      this.fade = this.shade.animate([{ opacity: 0 }, { opacity: 1 }], timing);
+      this.opened = this.slide.finished.catch(() => {});
+    }
+
+    async finishClose() {
+      if (!document.hidden && this.slide?.currentTime > 0 && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        this.panel.inert = true;
+        // Reuse the current playhead, including when dismissed halfway through entry.
+        const motions = [this.slide, this.fade];
+        // Hidden tabs may suspend animation frames. Release the native modal in that case.
+        const finishHidden = () => { if (document.hidden) motions.forEach(motion => motion.finish()); };
+        document.addEventListener('visibilitychange', finishHidden);
+        await Promise.allSettled(motions.map(async motion => {
+          motion.reverse();
+          // Once fully open, finished still refers to entry until reverse playback starts.
+          await motion.ready;
+          await motion.finished;
+        }));
+        document.removeEventListener('visibilitychange', finishHidden);
+      }
+      super.finishClose();
+      this.slide?.cancel();
+      this.fade?.cancel();
+      this.slide = this.fade = null;
+      this.panel.inert = false;
     }
   }
 

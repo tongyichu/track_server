@@ -1,9 +1,33 @@
 /* The shared track sheet uses one scroll area, including the gallery and file tools. */
-.admin-track-editor { --track-gutter: 22px; }
+.admin-track-editor { --track-gutter: 22px; --track-map-height: clamp(246px, 37dvh, 368px); }
+.admin-track-editor .modal-body[aria-busy] > [role=status] {
+  margin-top: 38px; height: var(--track-map-height); justify-content: center;
+  background: var(--admin-bg-surface-secondary); border-radius: var(--admin-border-radius); color: var(--admin-secondary-color);
+}
+@media (min-width: 881px) {
+  .admin-track-editor .modal-body[aria-busy] > [role=status] { width: calc((100% - 24px) * .55); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .admin-track-editor .admin-dialog-form, .admin-track-editor .modal-footer:not([hidden]) { animation: track-show-detail 140ms ease-out; }
+  .admin-track-editor .modal-body[aria-busy] > [role=status] > :last-child { animation: track-show-detail 120ms 350ms backwards; }
+  .admin-track-editor .modal-body[aria-busy] .spinner-border { animation: track-show-detail 120ms 350ms backwards, admin-spin .75s linear infinite; }
+  @keyframes track-show-detail { from { opacity: 0; } to { opacity: 1; } }
+}
 .admin-track-editor .modal-header, .admin-track-editor .modal-footer { padding-inline: var(--track-gutter); }
 .admin-track-editor .modal-title { flex: 1; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; }
-.admin-track-record-id, .admin-track-owner { font-weight: 400; color: var(--admin-secondary-color); font-size: 13px; }
-.admin-track-owner { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 38%; }
+.admin-track-record-id { font-weight: 400; color: var(--admin-secondary-color); font-size: 13px; }
+.admin-track-owner {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: 2px 9px; align-items: center;
+  margin-top: 12px; color: var(--admin-secondary-color); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.admin-track-avatar {
+  position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  overflow: hidden; background: var(--admin-bg-surface-secondary); font-size: 14px;
+}
+.admin-track-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: inherit; }
+.admin-track-owner-name {
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--admin-body-color); font-size: 14px; font-weight: 600;
+}
 .admin-track-badges { display: flex; gap: 4px; flex-wrap: wrap; font-size: 13px; }
 .admin-track-editor .modal-header .btn-close { flex: none; }
 .admin-track-editor .modal-footer > button[type=button] { order: -1; margin-right: auto; }
@@ -23,8 +47,14 @@
 .admin-track-detail-side { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr); align-items: start; gap: 24px; margin: 0; }
 .admin-track-detail-side > * { min-width: 0; }
 .admin-track-editor .admin-track-map { display: flex; flex-direction: column; }
-.admin-track-editor .admin-track-map-body { display: flex; flex: none; flex-direction: column; min-height: 0; font-size: 12px; }
-.admin-track-editor .admin-track-map-canvas { flex: none; height: clamp(246px, 37dvh, 368px); min-height: 0; }
+.admin-track-map-note {
+  position: absolute; z-index: 1; left: 10px; top: 10px; max-width: calc(100% - 20px);
+  margin: 0; padding: 5px 9px; border-radius: 6px; background: var(--admin-bg-surface); pointer-events: none;
+}
+.admin-track-editor .admin-track-map-body { position: relative; display: flex; flex: none; flex-direction: column; min-height: 0; font-size: 12px; }
+.admin-track-editor .admin-track-map-canvas:has(> .admin-map-status) { display: grid; place-items: center; background: var(--admin-bg-surface-secondary); }
+.admin-map-status { padding: 16px; color: var(--admin-secondary-color); text-align: center; }
+.admin-track-editor .admin-track-map-canvas { isolation: isolate; flex: none; height: var(--track-map-height); min-height: 0; }
 .admin-track-map-poi { position: relative; width: 280px; max-width: 70vw; padding: 14px; border: 1px solid var(--admin-border-color); border-radius: 10px; background: var(--admin-bg-surface); box-shadow: 0 6px 24px #0003; color: var(--admin-body-color); overflow-wrap: anywhere; font-size: 12px; }
 .admin-track-map-poi .btn-close { position: absolute; top: 8px; right: 8px; width: 10px; height: 10px; }
 .admin-track-map-poi strong { padding-right: 18px; }
@@ -94,20 +124,19 @@
 .admin-track-preview-square .admin-track-preview-image { aspect-ratio: 1; }
 .admin-track-poi-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (max-width: 880px) {
-  .admin-track-editor { --track-gutter: 16px; }
+  .admin-track-editor { --track-gutter: 16px; --track-map-height: clamp(224px, 34dvh, 290px); }
   .admin-track-detail-side, .admin-track-extras { grid-template-columns: minmax(0, 1fr); gap: 16px; }
-  .admin-track-editor .admin-track-map-canvas { height: clamp(224px, 34dvh, 290px); }
   .admin-track-editor .admin-track-main textarea[name="description"] { min-height: 80px; }
 }
 @media (max-width: 580px) {
   .admin-track-editor { --track-gutter: 12px; }
   .admin-track-editor .modal-title { gap: 4px 8px; }
-  .admin-track-owner { max-width: 100%; margin-left: 0; }
+  .admin-track-owner { grid-template-columns: 32px minmax(0, 1fr); }
+  .admin-track-avatar { grid-row: span 2; }
   .admin-track-editor .admin-track-basic-fields :is(input,select).form-control, .admin-track-editor .admin-track-main textarea.form-control { font-size: 16px; }
   .admin-track-assets { grid-template-columns: 1fr auto; }
   .admin-track-assets-heading { grid-column: 2; }
   .admin-track-file { grid-column: 1 / -1; border: 0; padding: 0; }
-  .admin-track-metrics > div span:last-child { width: 100%; }
   .admin-track-editor .admin-track-metrics dd { font-size: 16px; }
   .admin-track-editor .admin-track-coordinate { flex-wrap: wrap; }
   .admin-track-editor .admin-track-basic-fields { gap: 10px 8px; }

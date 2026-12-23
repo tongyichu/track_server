@@ -215,7 +215,7 @@
 | 后台手动生成路线组简介候选 | POST | `/admin/api/route-groups/:group_id/introduction/generate` | 地图模式操作 | [后台路线组聚合](../admin-workflows.md#运营聚合路线) |
 | 后台轨迹坐标系预览 | GET | `/admin/api/tracks/:track_id/map-preview` | 轨迹查看 | [admin-tracks.md](admin-tracks.md#编辑字段与坐标预览) |
 | 后台批量导入轨迹（逐文件结果含轨迹表格摘要） | POST | `/admin/api/tracks/import` | 轨迹操作 | [admin-tracks.md](admin-tracks.md) |
-| 后台轨迹详情（含图案/景点AI状态快照；归属和文件指标只读） | GET | `/admin/api/tracks/:track_id` | 轨迹查看 | [admin-tracks.md](admin-tracks.md) |
+| 后台轨迹详情（含图案/景点AI状态快照；上传者昵称、头像和文件指标只读） | GET | `/admin/api/tracks/:track_id` | 轨迹查看 | [admin-tracks.md](admin-tracks.md) |
 | 后台轨迹预览与原始文件下载（raw支持metadata=1元信息；legacy已停用） | GET | `/admin/api/tracks/:track_id/assets/:asset` | 轨迹查看 | [admin-tracks.md](admin-tracks.md#详情资源展示与下载) |
 | 后台轨迹随拍列表、审核版本与拍摄位置 | GET | `/admin/api/tracks/:track_id/photos` | 轨迹查看 | [admin-tracks.md](admin-tracks.md#详情资源展示与下载) |
 | 后台轨迹随拍图片 | GET | `/admin/api/tracks/:track_id/photos/:id/image` | 轨迹查看 | [admin-tracks.md](admin-tracks.md#详情资源展示与下载) |

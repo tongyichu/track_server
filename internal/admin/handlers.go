@@ -1711,6 +1711,7 @@ func (h *Handler) GetTrack(ctx context.Context, c *app.RequestContext) {
 	trackCopy := *track
 	track = &trackCopy
 	userName := "未知用户"
+	var avatarURL string
 	primarySpot := track.PrimaryScenicSpot
 	submission := track.Submission
 	var spotID string
@@ -1744,8 +1745,11 @@ func (h *Handler) GetTrack(ctx context.Context, c *app.RequestContext) {
 	})
 	read(func() {
 		if h.userRepo != nil {
-			if owner, err := h.userRepo.FindByID(ctx, track.UserID); err == nil && owner != nil && strings.TrimSpace(owner.Nickname) != "" {
-				userName = owner.Nickname
+			if owner, err := h.userRepo.FindByID(ctx, track.UserID); err == nil && owner != nil {
+				if strings.TrimSpace(owner.Nickname) != "" {
+					userName = owner.Nickname
+				}
+				avatarURL = rewriteAdminStaticURL(h.userSvc.LocalAvatarURL(owner))
 			}
 		}
 	})
@@ -1778,7 +1782,7 @@ func (h *Handler) GetTrack(ctx context.Context, c *app.RequestContext) {
 	reads.Wait()
 	track.PrimaryScenicSpot, track.Submission = primarySpot, submission
 	track.Labels = service.TrackDisplayLabels(track)
-	data := utils.H{"track": track, "user_id_text": strconv.FormatInt(track.UserID, 10), "user_name": userName}
+	data := utils.H{"track": track, "user_id_text": strconv.FormatInt(track.UserID, 10), "user_name": userName, "avatar_url": avatarURL}
 	data["city_name"] = config.CityNameByCode(config.CanonicalCityCode(track.CityCode))
 	if spotIDReady {
 		data["scenic_spot_id"] = spotID

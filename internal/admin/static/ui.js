@@ -233,8 +233,10 @@
         const status = document.createElement('div'); status.className = 'd-flex align-items-center gap-2 py-4'; status.setAttribute('role', 'status');
         const spinner = document.createElement('span'); spinner.className = 'spinner-border spinner-border-sm'; spinner.setAttribute('aria-hidden', 'true');
         const message = document.createElement('span'); message.textContent = '正在加载详情…'; status.append(spinner, message); body.appendChild(status);
-        try { render(await options.load(controller.signal)); }
-        catch (error) {
+        try {
+          render(await options.load(controller.signal, modal.opened));
+        } catch (error) {
+          await modal.opened;
           if (settled || hidden || controller.signal.aborted) return;
           body.removeAttribute('aria-busy'); status.replaceChildren();
           message.textContent = error.message || '详情加载失败'; status.appendChild(message);
@@ -242,8 +244,9 @@
           retry.addEventListener('click', load); footer.appendChild(retry); footer.hidden = false;
         } finally { loading = false; }
       }
+      if (options.sheet && typeof options.load === 'function') modal.show();
       if (typeof options.load === 'function') load(); else render(options);
-      modal.show();
+      if (!root.open) modal.show();
     });
   }
 

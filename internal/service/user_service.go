@@ -703,6 +703,24 @@ func (s *UserService) decorateUserAvatar(ctx context.Context, user *models.User)
 	user.AvatarURL = fallbackAvatarURL(user.ID, s.avatarCache.EnsureCached(cacheCtx, user.ID, strconv.FormatInt(user.ID, 10), user.AvatarURL))
 }
 
+// LocalAvatarURL only reads existing files. A cache miss must not block a detail request on a remote download.
+func (s *UserService) LocalAvatarURL(user *models.User) string {
+	if user == nil {
+		return ""
+	}
+	source := strings.TrimSpace(user.AvatarURL)
+	if strings.HasPrefix(source, "/api/v1/static/avatars/") || strings.HasPrefix(source, defaultAvatarURLPrefix) {
+		return source
+	}
+	if source != "" && s != nil && s.avatarCache != nil {
+		key := formatUserAvatarCacheKey(user.ID)
+		if ext, ok := s.avatarCache.Exists(key); ok {
+			return s.avatarCache.LocalURL(key, ext)
+		}
+	}
+	return defaultAvatarURL(user.ID)
+}
+
 func fallbackAvatarURL(userID int64, avatarURL string) string {
 	if avatarURL != "" {
 		return avatarURL

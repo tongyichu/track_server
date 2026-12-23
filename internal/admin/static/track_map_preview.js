@@ -51,7 +51,7 @@
     const retryMap = document.createElement('button'); retryMap.type = 'button'; retryMap.className = 'btn btn-sm btn-outline-secondary'; retryMap.textContent = '重试地图'; retryMap.hidden = true;
     heading.append(title, retryMap, retry);
     const body = document.createElement('div'); body.className = 'admin-track-map-body';
-    const note = document.createElement('p'); note.className = 'text-secondary mb-2';
+    const note = document.createElement('p'); note.className = 'admin-track-map-note text-secondary';
     const canvas = document.createElement('div'); canvas.className = 'admin-track-map-canvas';
     const selection = document.createElement('div'); selection.className = 'admin-track-map-poi'; selection.hidden = true;
     selection.setAttribute('aria-live', 'polite');
@@ -62,7 +62,7 @@
     const controller = new AbortController();
     let disposed = false, map = null, amap = null, overlays = [], variants = null;
     let mapLoading = false;
-    let selected = options.coordinateSystem || '', changed = false, fitted = false, fitTimer = null, observer = null;
+    let selected = options.coordinateSystem || '', changed = false, fitted = false;
     let currentSpot = options.primaryScenicSpot || null, expectedSpotID = options.scenicSpotID;
     let placeSearch = null, selectionSequence = 0, lookupTimer = null, clickTimer = null, assigning = false;
     let lastHotspotAt = 0, selectionMarker = null, infoWindow = null;
@@ -412,10 +412,15 @@
       draw();
     };
     section.setScenicSpot = function (spot, spotID) { currentSpot = spot; expectedSpotID = spotID; };
-    section.dispose = function () {
-      disposed = true; selectionSequence++; controller.abort(); clearTimeout(fitTimer); clearTimeout(lookupTimer); clearTimeout(clickTimer);
-      if (observer) observer.disconnect();
+    // Stop asynchronous updates now, but leave the rendered map intact during slide-out.
+    function stopUpdates() {
+      if (disposed) return;
+      disposed = true; selectionSequence++; controller.abort(); clearTimeout(lookupTimer); clearTimeout(clickTimer);
       if (themeObserver) themeObserver.disconnect();
+    }
+    options.signal?.addEventListener('abort', stopUpdates, { once: true });
+    section.dispose = function () {
+      stopUpdates();
       closePhoto();
       if (infoWindow) infoWindow.close();
       if (placeSearch) placeSearch.clear();
@@ -426,11 +431,15 @@
     async function initializeMap() {
       if (disposed || mapLoading || map) return;
       mapLoading = true; retryMap.hidden = true; retryMap.disabled = true;
-      canvas.textContent = '正在加载地图…';
+      const status = document.createElement('span');
+      status.className = 'admin-map-status';
+      status.textContent = '正在加载地图…';
+      canvas.replaceChildren(status);
       try {
         const response = await fetch('/admin/api/tracks/map-config', { signal: controller.signal });
         if (!response.ok) throw new Error('地图配置读取失败');
         const config = ((await response.json()).data) || {};
+        if (disposed) return;
         if (!config.configured) throw new Error('地图服务未配置');
         amap = await loadAMapSDK(config);
         if (disposed || !canvas.isConnected) return;
@@ -448,21 +457,13 @@
           themeObserver.observe(element, {attributes:true, attributeFilter:['class', 'data-theme', 'data-bs-theme']});
         }
         draw(); drawPhotoPoints();
-        fitTimer = window.setTimeout(fit, 350);
-        if ('IntersectionObserver' in window) {
-          observer = new IntersectionObserver(entries => {
-            if (entries.some(entry => entry.isIntersecting)) { observer.disconnect(); fit(); }
-          });
-          observer.observe(canvas);
-        }
       } catch (error) {
-        clearTimeout(fitTimer);
-        if (observer) { observer.disconnect(); observer = null; }
         if (themeObserver) { themeObserver.disconnect(); themeObserver = null; }
         closePhoto();
         if (map) { map.destroy(); map = null; overlays = []; endpoints = []; photoMarkers = []; routeLines = []; fitted = false; }
         if (!disposed) {
-          canvas.textContent = '地图暂时无法加载：' + error.message;
+          status.textContent = '地图暂时无法加载：' + error.message;
+          canvas.replaceChildren(status);
           retryMap.hidden = false;
         }
       } finally {

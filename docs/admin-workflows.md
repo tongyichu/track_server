@@ -60,7 +60,7 @@
 
 省市筛选：用户管理 `GET /admin/api/users` 接收 `province_code`，与 `city_code` 按用户资料取交集；景点管理 `GET /admin/api/scenic-spots` 接收 `province_code` / `city_code`，城市优先，匹配景点自身城市或任一仍存在的关联轨迹城市。`repository.ScenicSpotIDsByTrackCities` 为 MySQL/Mongo/内存提供关联城市匹配，`ScenicSpotListFilter` 将地域条件用于分页前筛选和 total；不得退回仅过滤浏览器已加载记录。省市下拉共用 `/admin/api/cities`，直辖市省级码保留可选。协议见 `docs/api/admin-regions.md`。
 
-共享轨迹编辑器只读展示详情接口的 `user_name`，`user_id_text` 仅保留协议兼容，保存不传 `user_id`/`user_name`，服务端仅兼容回传原 ID 并拒绝更换归属。坐标系使用下拉选项，保留未知历史值。编辑器不展示或提交来源标签，保留轨迹的原始来源。`GET /tracks/:track_id/map-preview` 归属轨迹查看权限，由 `TrackMapIndexService.PreviewCoordinateSystems` 读取原始轨迹并返回按 WGS84/GCJ02/BD09 解释的三组 GCJ02 预览线；不得将既有 GCJ02 索引线二次转换。预览独立异步加载，准备后切换立即重绘且保持视野，关闭弹窗释放地图及取消请求。保存坐标系变更纳入旧空间索引清理及重新排队流程；预览自身不写业务数据。`ui.js` 支持字段 `readOnly` / `onChange` 及表单 `onClosed` 生命周期。接口细节见 `docs/api/admin-tracks.md`。
+共享轨迹编辑器只读展示详情接口的 `user_name` 和 `avatar_url`，`user_id_text` 仅保留协议兼容，保存不传 `user_id`/`user_name`，服务端仅兼容回传原 ID 并拒绝更换归属。坐标系使用下拉选项，保留未知历史值。编辑器不展示或提交来源标签，保留轨迹的原始来源。`GET /tracks/:track_id/map-preview` 归属轨迹查看权限，由 `TrackMapIndexService.PreviewCoordinateSystems` 读取原始轨迹并返回按 WGS84/GCJ02/BD09 解释的三组 GCJ02 预览线；不得将既有 GCJ02 索引线二次转换。预览独立异步加载，准备后切换立即重绘且保持视野，关闭弹窗释放地图及取消请求。保存坐标系变更纳入旧空间索引清理及重新排队流程；预览自身不写业务数据。`ui.js` 支持字段 `readOnly` / `onChange` 及表单 `onClosed` 生命周期。接口细节见 `docs/api/admin-tracks.md`。
 
 描述来源、描述规则版本、轨迹进行状态不展示且不随表单保存；未修改说明时保留原值，修改说明时由服务端标记 manual、版本0（含清空）。无地图 SVG 由 `track_asset_svg.go` 复制安全矢量几何并按服务端运动主题色渲染，切换表单运动类型即时预览，不改写原文件；未知类型与历史位图保留原图。
 
@@ -316,7 +316,7 @@ GET /admin/api/users
        → 仅限 status=0；事务物理删除主表与全部关联数据，成功后尽力删 OSS 原始文件与预览图（oss_warning 不阻断）
 ```
 
-轨迹编辑入口通过共享 `AdminTrackEditor` 对整个工作流去重，点击后立即打开加载弹窗，详情返回后在原弹窗内填充；城市选项复用列表已有数据或独立加载，不再作为打开详情的前置等待。关闭加载框取消请求，失败原地重试，保存/关闭收尾前不会重复创建编辑器。详情 handler 在轨迹主记录读取成功后，将景点、归属用户名、投稿、形象生成状态、地图索引五组只读查询固定并发执行，汇总后再组装响应；目录主景点有效时省去旧景点识别记录查询，仍保留目录不可用时的旧回退与缺失字段语义，不新增供应商调用或协议字段。其他页面入口和辅助加载边界见 [详情与编辑入口](admin-ui.md#详情与编辑入口)。
+轨迹编辑入口通过共享 `AdminTrackEditor` 对整个工作流去重，点击后打开抽屉并请求详情，滑入结束且详情就绪后在原抽屉内填充；城市选项复用列表已有数据或独立加载，不再作为打开详情的前置等待。关闭加载框取消请求，失败原地重试，保存/关闭收尾前不会重复创建编辑器。详情 handler 在轨迹主记录读取成功后，将景点、上传者昵称与本地头像、投稿、形象生成状态、地图索引五组只读查询固定并发执行，汇总后再组装响应；目录主景点有效时省去旧景点识别记录查询，仍保留目录不可用时的旧回退与缺失字段语义，不新增供应商调用。其他页面入口和辅助加载边界见 [详情与编辑入口](admin-ui.md#详情与编辑入口)。
 
 ### 主景点目录
 
