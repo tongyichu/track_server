@@ -58,9 +58,10 @@ type AdminDashboardReviewStats struct {
 }
 
 type AdminDashboardDistributionItem struct {
-	Key   string `json:"key"`
-	Label string `json:"label,omitempty"`
-	Count int64  `json:"count"`
+	ThemeColor string `json:"theme_color,omitempty"`
+	Key        string `json:"key"`
+	Label      string `json:"label,omitempty"`
+	Count      int64  `json:"count"`
 }
 
 type AdminDashboardFeedbackStats struct {

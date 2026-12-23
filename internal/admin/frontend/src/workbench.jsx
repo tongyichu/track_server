@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Visual, cityMetrics } from "./workbench-visuals";
 import "./workbench.css";
 
 const growth = [
@@ -16,8 +17,8 @@ const growth = [
 ];
 
 const quality = [
-  { id: "avgDistance", label: "平均距离" },
-  { id: "avgDuration", label: "平均时长" },
+  { id: "avgDistance", label: "本期平均距离" },
+  { id: "avgDuration", label: "本期平均时长" },
   { id: "staleRunning", label: "运行超过 24 小时", tone: "warning" },
   { id: "zeroDistance", label: "零距离轨迹", tone: "warning" },
   { id: "failedMapJobs", label: "索引失败", read: "route_groups", tone: "danger" },
@@ -126,7 +127,7 @@ function Header() {
   );
 }
 
-function ManagementTable({ id, title, read, note, columns, link, period = false }) {
+function Report({ id, title, read, note, columns, link, period = false }) {
   return (
     <Section id={id + "Section"} title={title} read={read}
       action={link && <a className="workbench-link" href={link[0]}>{link[1]}</a>}>
@@ -134,10 +135,14 @@ function ManagementTable({ id, title, read, note, columns, link, period = false 
         className="workbench-panel min-w-0 gap-0 rounded-xl border-border py-0 shadow-none">
         <CardContent className="min-w-0 px-4 py-3">
           <p className="workbench-table-note">{note} <span data-table-status aria-live="polite" /></p>
-          <Table className="workbench-table">
+          {id === "cities" && <div className="workbench-periods wb-sort" role="group" aria-label="城市排行指标">
+            {Object.entries(cityMetrics).map(([key, label]) => <Button key={key} type="button" size="sm" variant="ghost"
+              data-city-sort={key} aria-pressed={key === "supply"}>{label}</Button>)}
+          </div>}
+          {columns ? <Table className="workbench-table">
             <TableHeader><TableRow>{columns.map((label) => <TableHead key={label} scope="col">{label}</TableHead>)}</TableRow></TableHeader>
             <TableBody><TableRow><td colSpan={columns.length}>正在读取数据…</td></TableRow></TableBody>
-          </Table>
+          </Table> : <Visual name={id} />}
           {id === "cities" && (
             <nav className="dashboard-city-pagination" aria-label="城市路线供需分页" data-city-pagination hidden>
               <span data-city-page-status aria-live="polite" />
@@ -173,68 +178,72 @@ function Workbench() {
         <Metrics items={growth} comparison />
       </Section>
       <Alert variant="destructive" id="dashboardChartError" className="hidden workbench-alert block" />
-      <ManagementTable id="cities" title="城市路线供需" read="tracks" period
-        note="按路线所在城市统计，依据本期导航次数排列。供给是当前公开、已完成且有原始文件的路线。"
-        columns={["城市", "路线存量", "本期新增", "新增收藏人数", "导航上报", "较上期"]} />
-      <ManagementTable id="cohorts" title="新用户留存与首条轨迹" read="users tracks"
-        note="近 6 个注册周。回访以成功登录为准，观察期结束后显示比例。"
-        columns={["注册周", "注册人数", "7 天内首条云端轨迹", "次日登录回访", "第 7 日登录回访"]} />
-      <Section title="增长与转化">
+      <Section title="增长与转化" read="users tracks">
         <div className="workbench-grid workbench-grid-main">
           <Panel title="用户与轨迹趋势" read="users tracks" detail={<span id="trendRangeHint" className="workbench-time" />}>
             <Chart id="trendChart" size="large" label="用户和轨迹趋势图" />
           </Panel>
-          <Panel title="新增用户转化" read="users tracks track_submissions">
+          <Panel title="新增用户转化" detail={<span className="workbench-time">占本期注册人数</span>} read="users tracks track_submissions">
             <Chart id="funnelChart" size="large" label="本周期注册用户的上传、投稿及审核转化" />
           </Panel>
         </div>
       </Section>
-      <Section title="内容供给与质量" read="tracks"
-        action={<a className="workbench-link" href="/admin/tracks.html">管理轨迹</a>}>
-        <Metrics items={quality} className="workbench-quality" />
-        <div className="workbench-grid workbench-grid-equal">
-          <Panel title="公开状态"><Ring id="trackStatusChart" label="轨迹公开状态" /></Panel>
-          <Panel title="运动类型"><Ring id="trackTypeChart" label="运动类型" /></Panel>
-        </div>
-      </Section>
-      <ManagementTable id="versions" title="安卓版本表现" read="releases" link={["/admin/index.html", "查看发布管理"]}
-        note="近 7 个北京时间自然日，活跃设备按最近上报版本归属，按版本名合并构建。"
-        columns={["版本", "发布记录日期", "活跃设备", "设备占比", "反馈"]} />
-      <Section title="互动与同行">
-        <div className="workbench-grid workbench-grid-main">
-          <Panel title="本期内容互动" read="tracks">
+      <div className="workbench-grid workbench-grid-main" data-admin-read="tracks">
+        <Report id="cities" title="城市路线供需" read="tracks" period
+          note="存量仅含已完成且有原始文件的公开路线" />
+        <Section title="本期轨迹构成" read="tracks">
+          <Panel title="运动类型">
+            <Ring id="trackTypeChart" label="运动类型" />
+            <div className="wb-visibility"><h3>公开状态</h3><Visual name="visibility" /></div>
+          </Panel>
+        </Section>
+      </div>
+      <div className="workbench-grid workbench-grid-main">
+        <Report id="cohorts" title="新用户留存与首条轨迹" read="users tracks"
+          note="近 6 个注册周 · 首轨按完成的云端轨迹统计，回访以成功登录为准" />
+        <Report id="versions" title="安卓版本分布" read="releases" link={["/admin/index.html", "查看发布管理"]}
+          note="近 7 天 · 按设备最近上报版本统计" />
+      </div>
+      <div className="workbench-grid workbench-grid-equal" data-admin-read="tracks">
+        <Section title="内容互动" read="tracks">
+          <Panel title="本期互动">
             <Metrics items={engagement} className="workbench-engagement" comparison />
             <span id="engagementRangeHint" className="workbench-time" />
             <Chart id="engagementChart" size="large" label="每日内容互动趋势" />
           </Panel>
-          <Panel title="同行概览" read="companions"
-            detail={<a className="workbench-link" href="/admin/companions.html">查看会话</a>}>
-            <div className="workbench-companion-primary">
-              <span>当前活跃</span><strong id="companionActive">—</strong><small>个同行会话</small>
-            </div>
-            <Fact id="companionCreated" label="本周期新增" />
-            <Fact id="companionEnded" label="本周期结束" />
+        </Section>
+        <Section title="本期路线使用排行" read="tracks">
+          <Panel title="热门路线" detail={<span className="workbench-time">按导航上报次数排序</span>}>
+            <Table className="workbench-table wb-top">
+              <TableHeader><TableRow>{["轨迹", "导航", "收藏", "点赞", "评论"].map(label => <TableHead key={label} scope="col">{label}</TableHead>)}</TableRow></TableHeader>
+              <TableBody id="topTracks" />
+            </Table>
+          </Panel>
+        </Section>
+      </div>
+      <div className="workbench-grid workbench-grid-side" data-admin-read="companions">
+        <Section title="同行概览" read="companions"
+          action={<a className="workbench-link" href="/admin/companions.html">查看会话</a>}>
+          <Panel title="当前活跃">
+            <div className="workbench-companion-primary"><strong id="companionActive">—</strong><span>个同行会话</span></div>
+            <Fact id="companionCreated" label="本期新增" />
+            <Fact id="companionEnded" label="本期结束" />
             <Fact id="companionAutoEnded" label="自动结束" />
             <Fact id="companionParticipants" label="新增房间平均参与人数" />
           </Panel>
-        </div>
-      </Section>
-      <ManagementTable id="companions" title="与友同行完成情况" read="companions tracks" period
-        link={["/admin/companions.html", "查看同行房间"]}
-        note="按房间结束时间归期。同一用户参加不同房间分别计入人次。"
-        columns={["运动类型", "已结束房间", "成员人次", "轨迹已生成", "待同步", "无有效轨迹点", "轨迹不可用"]} />
-      <Section title="本期路线使用排行" read="tracks">
-        <Panel title="按导航上报次数排序" detail={<span className="workbench-time">并列时按收藏、点赞、评论排列</span>}>
-          <Table className="workbench-table">
-            <TableHeader><TableRow>{["轨迹", "导航上报", "收藏", "点赞", "评论"].map((label) => <TableHead key={label} scope="col">{label}</TableHead>)}</TableRow></TableHeader>
-            <TableBody id="topTracks" />
-          </Table>
-        </Panel>
+        </Section>
+        <Report id="companions" title="与友同行完成情况" read="companions tracks" period
+          note="按本期结束的房间统计，生成率按成员人次计算" />
+      </div>
+      <Section title="内容质量与地图索引" read="tracks"
+        action={<a className="workbench-link" href="/admin/tracks.html">管理轨迹</a>}>
+        <Metrics items={quality} className="workbench-quality" />
       </Section>
       <Section id="dashboardEfficiency" title="本期运营效率" hidden>
         <div className="workbench-grid workbench-grid-equal">
           <Panel title="投稿审核" read="track_submissions">
             <Fact id="approvalRate" label="审核通过率" />
+            <div id="approvalBar" className="wb-bar" hidden aria-hidden="true"><i /></div>
             <Fact id="avgReviewHours" label="平均审核耗时" />
             <details id="reviewBreakdown" className="workbench-disclosure" hidden>
               <summary>审核结果分布</summary>
@@ -254,9 +263,9 @@ function Workbench() {
           </Panel>
         </div>
       </Section>
-      <ManagementTable id="backlog" title="待办与积压"
-        note="当前快照。超过提交或可执行时间 24 小时计为积压。注销文件等待凭证到期期间不计积压。"
-        columns={["事项", "未结数", "积压数", "最长等待", "处理入口"]} />
+      <Report id="backlog" title="待办与积压"
+        note="当前未结事项 · 超过 24 小时计为积压，索引与文件清理从可执行时间起算"
+        columns={["事项", "未结数", "积压数", "最早提交距今", "处理入口"]} />
     </>
   );
 }

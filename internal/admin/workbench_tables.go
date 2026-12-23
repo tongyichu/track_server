@@ -70,9 +70,31 @@ func (h *Handler) GetWorkbenchTable(ctx context.Context, c *app.RequestContext) 
 				return
 			}
 		}
+		// Apply the selected ranking to all cities before taking a page.
+		order := string(c.Query("sort"))
+		if order == "" {
+			order = "navigations"
+		}
+		metric := map[string]func(models.WorkbenchCity) int64{
+			"supply":      func(c models.WorkbenchCity) int64 { return c.Supply },
+			"navigations": func(c models.WorkbenchCity) int64 { return c.Navigations },
+			"collectors":  func(c models.WorkbenchCity) int64 { return int64(c.Collectors) },
+		}[order]
+		if metric == nil {
+			c.JSON(http.StatusBadRequest, utils.H{"error": "未知的城市排序指标"})
+			return
+		}
 		var cities []models.WorkbenchCity
 		cities, err = repo.WorkbenchCities(ctx, q)
 		if err == nil {
+			if order != "navigations" {
+				sort.SliceStable(cities, func(i, j int) bool { return metric(cities[i]) > metric(cities[j]) })
+			}
+			var peak int64
+			if len(cities) > 0 {
+				peak = metric(cities[0])
+			}
+			data["sort"], data["peak"] = order, peak
 			const pageSize = 10
 			total := len(cities)
 			pages := 1 + max(0, total-1)/pageSize
@@ -85,7 +107,7 @@ func (h *Handler) GetWorkbenchTable(ctx context.Context, c *app.RequestContext) 
 		rows, err = repo.WorkbenchCohorts(ctx, now)
 	case "versions":
 		since := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()).AddDate(0, 0, -6)
-		rows, err = h.workbenchVersions(ctx, repo, since, can("feedbacks"))
+		rows, err = h.workbenchVersions(ctx, repo, since, can("feedbacks"), data)
 	case "companions":
 		rows, err = repo.WorkbenchCompanions(ctx, q)
 	case "backlog":
@@ -108,6 +130,7 @@ func (h *Handler) GetWorkbenchTable(ctx context.Context, c *app.RequestContext) 
 }
 
 type workbenchVersion struct {
+	Latest            bool       `json:"latest,omitempty"`
 	Version           string     `json:"version"`
 	ReleaseRecordedAt *time.Time `json:"release_recorded_at"`
 	Devices           *int64     `json:"devices"`
@@ -115,12 +138,14 @@ type workbenchVersion struct {
 	Feedback          *int64     `json:"feedback"`
 }
 
-func (h *Handler) workbenchVersions(ctx context.Context, repo repository.AdminWorkbenchRepository, since time.Time, includeFeedback bool) ([]workbenchVersion, error) {
+func (h *Handler) workbenchVersions(ctx context.Context, repo repository.AdminWorkbenchRepository, since time.Time, includeFeedback bool, data utils.H) ([]workbenchVersion, error) {
 	counts, err := repo.WorkbenchVersions(ctx, since, includeFeedback)
 	if err != nil {
 		return nil, err
 	}
 	published := make(map[string]time.Time)
+	var latestName string
+	var latestCode int64
 	if h.releaseSvc != nil {
 		releases, releaseErr := h.releaseSvc.List(ctx, models.AppReleaseListFilter{
 			Platform: models.AppReleasePlatformAndroid, Status: models.AppReleaseStatusPublished,
@@ -133,6 +158,9 @@ func (h *Handler) workbenchVersions(ctx context.Context, repo repository.AdminWo
 				continue
 			}
 			name := strings.TrimSpace(item.VersionName)
+			if name != "" && item.VersionCode > latestCode {
+				latestCode, latestName = item.VersionCode, name
+			}
 			if name != "" && (published[name].IsZero() || item.CreatedAt.Before(published[name])) {
 				published[name] = item.CreatedAt
 			}
@@ -145,6 +173,9 @@ func (h *Handler) workbenchVersions(ctx context.Context, repo repository.AdminWo
 		names[name] = struct{}{}
 		total += count
 	}
+	if counts.Devices != nil {
+		data["active_devices"] = total
+	}
 	for name := range counts.Feedback {
 		names[name] = struct{}{}
 	}
@@ -153,7 +184,7 @@ func (h *Handler) workbenchVersions(ctx context.Context, repo repository.AdminWo
 	}
 	rows := make([]workbenchVersion, 0, len(names))
 	for name := range names {
-		row := workbenchVersion{Version: name}
+		row := workbenchVersion{Version: name, Latest: name != "" && name == latestName}
 		if name == "" {
 			row.Version = "未知版本"
 		}
@@ -171,6 +202,9 @@ func (h *Handler) workbenchVersions(ctx context.Context, repo repository.AdminWo
 		if counts.Feedback != nil {
 			count := counts.Feedback[name]
 			row.Feedback = &count
+		}
+		if row.Latest {
+			data["latest_version"] = row
 		}
 		rows = append(rows, row)
 	}

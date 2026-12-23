@@ -483,6 +483,12 @@ func decorateDashboardStatistics(statistics *models.AdminDashboardStatistics) {
 	for index := range statistics.Content.Types {
 		item := &statistics.Content.Types[index]
 		item.Label = typeLabels[item.Key]
+		for _, sport := range config.DefaultTrackTypeConfigs {
+			if sport.Type == item.Key {
+				item.ThemeColor = sport.ThemeColor
+				break
+			}
+		}
 		if item.Label == "" {
 			item.Label = item.Key
 		}

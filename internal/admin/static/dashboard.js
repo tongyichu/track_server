@@ -5,7 +5,8 @@
 })(function () {
   const periodLabels = { day: '今日', week: '本周', month: '本月' };
   const periodButtons = document.querySelectorAll('[data-period]');
-  let requestedPeriod = 'day';
+  const initialPeriod = new URLSearchParams(location.search).get('period');
+  let requestedPeriod = Object.hasOwn(periodLabels, initialPeriod) ? initialPeriod : 'month';
   let dashboardRequest = null;
   const charts = {};
   const colors = AdminChartStyle.colors;
@@ -16,6 +17,36 @@
   const cityPager = cityPanel.querySelector('[data-city-pagination]');
   const cityPageButtons = cityPager.querySelectorAll('[data-city-page-step]');
   let cityPage = null;
+  const citySortButtons = cityPanel.querySelectorAll('[data-city-sort]');
+  let citySort = citySortButtons.length ? 'supply' : 'navigations';
+  let loadedSort = citySort;
+  function selectCitySort(sort) {
+    citySort = sort;
+    citySortButtons.forEach(button => button.setAttribute('aria-pressed', String(button.dataset.citySort === sort)));
+  }
+
+  function renderVisual(element, data) {
+    element.dispatchEvent(new CustomEvent('workbench:data', { detail: data }));
+  }
+
+  function chartHasData(id, present, message) {
+    const chartNode = document.getElementById(id);
+    const target = chartNode.closest('.dashboard-ring') || chartNode;
+    let empty = document.getElementById(id + 'Empty');
+    if (!present && !empty) {
+      empty = document.createElement('p');
+      empty.id = id + 'Empty';
+      empty.className = 'wb-empty';
+      target.after(empty);
+    }
+    target.hidden = !present;
+    if (empty) {
+      empty.textContent = message;
+      empty.hidden = !!present;
+    }
+    if (present && charts[id]) charts[id].resize();
+    return present;
+  }
 
   async function loadAnalyticsHealth() {
     const node = document.getElementById('analyticsHealth');
@@ -64,13 +95,14 @@
     return number(value).toLocaleString('zh-CN', { maximumFractionDigits: digits == null ? 0 : digits });
   }
 
+  let comparisonPeriod = '上期';
   function comparisonText(metric) {
     metric = metric || {};
     const current = number(metric.current);
     const previous = number(metric.previous);
     const delta = current - previous;
-    if (delta === 0) return '与上期持平';
-    return '较上期 ' + (delta > 0 ? '+' : '') + formatNumber(delta);
+    if (delta === 0) return '与' + comparisonPeriod + '持平';
+    return '较' + comparisonPeriod + ' ' + (delta > 0 ? '+' : '') + formatNumber(delta);
   }
 
   function setMetric(id, metric) {
@@ -78,18 +110,27 @@
     const delta = document.getElementById(id + 'Delta');
     if (!delta) return;
     delta.textContent = metric ? comparisonText(metric) : '';
-    delta.className = metric && number(metric.current) < number(metric.previous) ? 'negative' : 'positive';
+    const change = number(metric?.current) - number(metric?.previous);
+    delta.className = change < 0 ? 'negative' : change > 0 ? 'positive' : '';
   }
 
   function setText(id, value) {
     const element = document.getElementById(id);
-    if (element) element.textContent = value;
+    if (!element) return;
+    element.textContent = value;
+    if (element.matches('.workbench-metric[data-tone] strong')) element.toggleAttribute('data-zero', value === '0');
   }
 
   function chart(id) {
     const element = document.getElementById(id);
     if (!element || !element.clientWidth || !element.clientHeight || element.closest('.admin-permission-hidden')) return null;
-    if (!charts[id]) charts[id] = echarts.init(element);
+    if (!charts[id]) {
+      const instance = echarts.init(element);
+      charts[id] = instance;
+      new ResizeObserver(() => {
+        if (element.clientWidth && (instance.getWidth() !== element.clientWidth || instance.getHeight() !== element.clientHeight)) instance.resize();
+      }).observe(element);
+    }
     return charts[id];
   }
 
@@ -115,16 +156,17 @@
   function renderTrend(items) {
     items = items || [];
     chartOption('trendChart', {
-      color: [colors[0], colors[1], colors[2]],
+      aria: { enabled: true }, animation: false,
+      color: [colors[0], '#8393aa', '#00875a'],
       tooltip: axisTooltip(),
       legend: { data: ['登录用户', '新增用户', '新增云端轨迹'], bottom: 0, itemWidth: 14, itemHeight: 8 },
       grid: baseGrid(34),
       xAxis: { type: 'category', boundaryGap: false, data: items.map(function (item) { return item.date.slice(5); }), axisLine: { lineStyle: { color: '#dce1e8' } }, axisTick: { show: false } },
       yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#edf0f5' } } },
       series: [
-        { name: '登录用户', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 3 }, areaStyle: { opacity: .07 }, data: items.map(function (item) { return item.active_users; }) },
-        { name: '新增用户', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 2 }, data: items.map(function (item) { return item.new_users; }) },
-        { name: '新增云端轨迹', type: 'line', smooth: true, symbol: 'none', lineStyle: { width: 2 }, data: items.map(function (item) { return item.uploaded_tracks; }) }
+        { name: '登录用户', type: 'line', smooth: false, symbol: 'none', lineStyle: { width: 3 }, areaStyle: { opacity: .07 }, data: items.map(function (item) { return item.active_users; }) },
+        { name: '新增用户', type: 'line', smooth: false, symbol: 'none', lineStyle: { width: 2 }, data: items.map(function (item) { return item.new_users; }) },
+        { name: '新增云端轨迹', type: 'line', smooth: false, symbol: 'none', lineStyle: { width: 2 }, data: items.map(function (item) { return item.uploaded_tracks; }) }
       ]
     });
   }
@@ -132,6 +174,7 @@
   function renderFunnel(data) {
     data = data || {};
     const registered = number(data.registered);
+    if (!chartHasData('funnelChart', registered > 0, '本期暂无新增注册用户')) return;
     const values = [
       { name: '注册', value: registered },
       { name: '上传轨迹', value: number(data.uploaded) },
@@ -157,6 +200,11 @@
     const reviewed = review && number(review.approved) + number(review.rejected) > 0;
     const empty = review ? '暂无样本' : '—';
     setText('approvalRate', reviewed ? (number(review.approval_rate) * 100).toFixed(1) + '%' : empty);
+    const bar = document.getElementById('approvalBar');
+    if (bar) {
+      bar.hidden = !reviewed;
+      if (reviewed) bar.firstElementChild.style.width = (number(review.approval_rate) * 100) + '%';
+    }
     setText('avgReviewHours', reviewed ? formatDurationHours(review.avg_review_hours) : empty);
     document.getElementById('reviewBreakdown').hidden = !review;
   }
@@ -198,8 +246,9 @@
 
   function renderContentMetrics(content) {
     content = content || {};
-    setText('avgDistance', formatDistance(content.avg_distance_m));
-    setText('avgDuration', formatDurationSeconds(content.avg_duration_s));
+    const hasCompletedTracks = content.types?.some(item => item.count > 0);
+    setText('avgDistance', hasCompletedTracks ? formatDistance(content.avg_distance_m) : '—');
+    setText('avgDuration', hasCompletedTracks ? formatDurationSeconds(content.avg_duration_s) : '—');
     setText('staleRunning', formatNumber(content.stale_running));
     setText('zeroDistance', formatNumber(content.zero_distance));
     setText('failedMapJobs', formatNumber(content.failed_map_jobs));
@@ -209,8 +258,12 @@
 
   function renderContentCharts(content) {
     content = content || {};
-    chartOption('trackStatusChart', pieOption(distributionData(content.statuses), ['#2fb344', '#f59f00', '#d63939']));
-    chartOption('trackTypeChart', pieOption(distributionData(content.types), colors));
+    if (document.getElementById('trackStatusChart')) {
+      chartOption('trackStatusChart', pieOption(distributionData(content.statuses), ['#2fb344', '#f59f00', '#d63939']));
+    }
+    const types = content.types || [];
+    if (!chartHasData('trackTypeChart', types.some(item => item.count > 0), '本期暂无运动类型数据')) return;
+    chartOption('trackTypeChart', pieOption(distributionData(types), types.map(item => item.theme_color || '#8796ab')));
   }
 
   function renderEngagementMetrics(engagement) {
@@ -223,7 +276,8 @@
       const delta = document.getElementById('engagement' + suffix + 'Delta');
       if (delta) {
         delta.textContent = comparisonText({ current: current[key], previous: previous[key] });
-        delta.className = number(current[key]) >= number(previous[key]) ? 'positive' : 'negative';
+        const change = number(current[key]) - number(previous[key]);
+        delta.className = change < 0 ? 'negative' : change > 0 ? 'positive' : '';
       }
     });
     renderTopTracks(engagement.top_tracks || []);
@@ -232,16 +286,19 @@
   function renderEngagementChart(engagement, trend) {
     engagement = engagement || {};
     trend = trend || [];
+    const hasActivity = trend.some(day => day.navigations || day.likes || day.collections || day.comments);
+    if (!chartHasData('engagementChart', hasActivity, '所示日期内暂无互动')) return;
     chartOption('engagementChart', {
+      aria: { enabled: true }, animation: false,
       color: [colors[0], colors[1], colors[3], colors[2]], tooltip: axisTooltip(),
       legend: { data: ['收藏', '导航', '点赞', '评论'], bottom: 0, itemWidth: 14, itemHeight: 8 }, grid: baseGrid(34),
       xAxis: { type: 'category', boundaryGap: false, data: trend.map(function (item) { return item.date.slice(5); }), axisTick: { show: false }, axisLine: { lineStyle: { color: '#dce1e8' } } },
       yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#edf0f5' } } },
       series: [
-        { name: '收藏', type: 'line', smooth: true, symbol: 'none', data: trend.map(function (item) { return item.collections; }) },
-        { name: '导航', type: 'line', smooth: true, symbol: 'none', data: trend.map(function (item) { return item.navigations; }) },
-        { name: '点赞', type: 'line', smooth: true, symbol: 'none', data: trend.map(function (item) { return item.likes; }) },
-        { name: '评论', type: 'line', smooth: true, symbol: 'none', data: trend.map(function (item) { return item.comments; }) }
+        { name: '收藏', type: 'line', smooth: false, symbol: 'none', data: trend.map(function (item) { return item.collections; }) },
+        { name: '导航', type: 'line', smooth: false, symbol: 'none', data: trend.map(function (item) { return item.navigations; }) },
+        { name: '点赞', type: 'line', smooth: false, symbol: 'none', data: trend.map(function (item) { return item.likes; }) },
+        { name: '评论', type: 'line', smooth: false, symbol: 'none', data: trend.map(function (item) { return item.comments; }) }
       ]
     });
   }
@@ -265,6 +322,7 @@
       cell.textContent = '暂无互动数据';
       return;
     }
+    const maxNav = Math.max(...items.map(item => number(item.navigations)));
     items.forEach(function (item) {
       const row = body.insertRow();
       const track = row.insertCell();
@@ -276,7 +334,12 @@
       id.textContent = item.track_id;
       track.append(link, id);
       ['navigations', 'collections', 'likes', 'comments'].forEach(function (key) {
-        row.insertCell().textContent = formatNumber(item[key]);
+        const cell = row.insertCell();
+        cell.textContent = formatNumber(item[key]);
+        if (key === 'navigations' && maxNav && body.closest('.wb-top')) {
+          cell.className = 'wb-nav-count';
+          cell.style.setProperty('--share', (100 * number(item[key]) / maxNav) + '%');
+        }
       });
       Array.from(row.cells).forEach(function (cell, index) {
         cell.dataset.label = body.parentElement.tHead.rows[0].cells[index].textContent;
@@ -344,9 +407,18 @@
     todoLinks.append(link);
     todoCounts.set(key, count);
   });
+  const overdueLink = document.createElement('a');
+  overdueLink.href = '#backlogSection';
+  overdueLink.className = 'wb-overdue';
+  overdueLink.hidden = true;
+  todoLinks.append(overdueLink);
   AdminAccess.apply();
 
   function renderTodoCounts(rows) {
+    const overdue = rows.reduce((total, row) => total + number(row.overdue), 0);
+    overdueLink.hidden = !overdue;
+    overdueLink.textContent = '积压 ' + formatNumber(overdue) + ' 项';
+    todoSummary.hidden = !canReview && !canReadFeedback && !overdue;
     todoCounts.forEach(function (node, key) {
       node.textContent = tableNumber(rows.find(function (row) { return row.key === key; })?.open);
     });
@@ -383,11 +455,17 @@
       }
       const waiting = item.oldest && (Date.parse(data.range.end) - Date.parse(item.oldest)) / 3600000;
       return [entry[0], tableNumber(item.open), tableNumber(item.overdue),
-        item.oldest ? formatDurationHours(Math.max(0, waiting)) : '—', action];
+        item.oldest ? (waiting >= 24 ? formatNumber(Math.floor(waiting / 24)) + ' 天 ' + Math.floor(waiting % 24) + ' 小时' : formatDurationHours(Math.max(0, waiting))) : '—', action];
     }
   };
 
   function replaceManagementRows(panel, data) {
+    const visual = panel.querySelector('[data-visual]');
+    if (visual) {
+      visual.hidden = false;
+      renderVisual(visual, data);
+      return;
+    }
     const head = panel.querySelector('thead');
     const body = panel.querySelector('tbody');
     const headers = Array.from(head.rows[0].cells, function (cell) { return cell.textContent; });
@@ -400,6 +478,7 @@
       values.forEach(function (value, index) {
         const cell = row.insertCell();
         cell.dataset.label = headers[index];
+        if (panel.dataset.workbenchTable === 'backlog' && index === 2 && item.overdue > 0) cell.className = 'wb-overdue';
         if (value instanceof Node) cell.append(value);
         else cell.textContent = value;
       });
@@ -425,7 +504,7 @@
     cityPager.querySelector('[data-city-page-actions]').hidden = !multiplePages;
     cityPageButtons.forEach(function (button) {
       const target = cityPage.page + Number(button.dataset.cityPageStep);
-      button.disabled = tableRequests.has(cityPanel) || target < 1 || target > cityPage.pages;
+      button.disabled = tableRequests.has(cityPanel) || cityPanel.dataset.loadedPeriod !== requestedPeriod || target < 1 || target > cityPage.pages;
     });
   }
 
@@ -443,7 +522,10 @@
     panel.setAttribute('aria-busy', 'true');
     try {
       const params = new URLSearchParams({ table: key, period: period });
-      if (panel === cityPanel) params.set('page', page);
+      if (panel === cityPanel) {
+        params.set('page', page);
+        params.set('sort', citySort);
+      }
       const response = await fetch('/admin/api/dashboard/tables?' + params, { signal: controller.signal });
       if (controller.signal.aborted) return;
       if (response.status === 403 || (managesTodo && response.status === 401)) {
@@ -463,7 +545,10 @@
       if (panel === cityPanel && !data.pagination) throw new Error('invalid city pagination');
       replaceManagementRows(panel, data);
       panel.dataset.loadedPeriod = data.period;
-      if (panel === cityPanel) cityPage = data.pagination;
+      if (panel === cityPanel) {
+        cityPage = data.pagination;
+        loadedSort = data.sort;
+      }
       if (managesTodo) {
         renderTodoCounts(data.rows);
         todoStatus.textContent = '';
@@ -471,10 +556,13 @@
       status.textContent = panel.hasAttribute('data-workbench-period') ? dateRange(data.range.start, data.range.end) : '';
     } catch (_) {
       if (controller.signal.aborted) return;
+      if (panel === cityPanel && previous) selectCitySort(loadedSort);
       const previousLabel = panel.hasAttribute('data-workbench-period') ? periodLabels[previous] : '上次';
       status.textContent = previous ? '读取失败，保留' + previousLabel + '结果。' : '读取失败，请刷新重试。';
       if (managesTodo) todoStatus.textContent = previous ? '刷新失败，显示上次数据' : '读取失败，请刷新重试';
       if (!previous) {
+        const visual = panel.querySelector('[data-visual]');
+        if (visual) visual.hidden = true;
         const cell = panel.querySelector('tbody td');
         if (cell) cell.textContent = '数据暂不可用';
       }
@@ -492,13 +580,14 @@
       const section = panel.closest('section');
       if (!section.hidden && !section.classList.contains('admin-permission-hidden') &&
           (includeFixed || panel.hasAttribute('data-workbench-period'))) {
-        const page = panel === cityPanel && panel.dataset.loadedPeriod === period ? cityPage?.page : undefined;
+        const page = panel === cityPanel && loadedSort === citySort && panel.dataset.loadedPeriod === period ? cityPage?.page : undefined;
         loadManagementTable(panel, period, page);
       }
     });
   }
 
   function renderDashboard(data) {
+    comparisonPeriod = { day: '昨日同期', week: '上周同期', month: '上月同期' }[data.period];
     const metrics = data.metrics || {};
     setMetric('activeUsers', metrics.active_users);
     setMetric('newUsers', metrics.new_users);
@@ -514,6 +603,8 @@
     renderReviewMetrics(data.review);
     renderFeedbackMetrics(data.feedback);
     renderContentMetrics(data.content);
+    const visibility = document.querySelector('[data-visual="visibility"]');
+    if (visibility) renderVisual(visibility, data.content?.statuses || []);
     renderEngagementMetrics(data.engagement);
     renderCompanion(data.companion);
     periodButtons.forEach(function (button) {
@@ -534,8 +625,8 @@
     try {
       await AdminAssets.loadCharts();
       if (data !== latestData) return;
-      renderTrend(data.trend);
       if (data.funnel) renderFunnel(data.funnel);
+      renderTrend(data.trend);
       if (data.review && document.getElementById('reviewBreakdown').open) renderReviewChart(data.review);
       if (data.feedback && document.getElementById('feedbackBreakdown').open) renderFeedbackCharts(data.feedback);
       if (data.content) renderContentCharts(data.content);
@@ -582,10 +673,18 @@
     }
   }
 
+  citySortButtons.forEach(button => {
+    button.addEventListener('click', () => {
+      if (button.dataset.citySort === citySort && cityPage && !tableRequests.has(cityPanel)) return;
+      selectCitySort(button.dataset.citySort);
+      loadManagementTable(cityPanel, requestedPeriod, 1);
+    });
+  });
+
   cityPageButtons.forEach(function (button) {
     button.addEventListener('click', function () {
       const page = cityPage.page + Number(button.dataset.cityPageStep);
-      loadManagementTable(cityPanel, cityPanel.dataset.loadedPeriod, page);
+      loadManagementTable(cityPanel, requestedPeriod, page);
     });
   });
 
@@ -627,7 +726,6 @@
       loadAnalyticsHealth();
     }
   });
-  window.addEventListener('resize', function () { Object.keys(charts).forEach(function (key) { charts[key].resize(); }); });
   const canReview = AdminAccess.can('track_submissions', false);
   const canReadFeedback = AdminAccess.can('feedbacks', false);
   todoSummary.hidden = !canReview && !canReadFeedback;
