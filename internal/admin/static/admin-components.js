@@ -42,6 +42,10 @@
         this.closing = false;
         return;
       }
+      this.finishClose();
+    }
+
+    finishClose() {
       this.root.close();
       this.root.classList.remove('show');
       this.root.setAttribute('aria-hidden', 'true');
@@ -51,6 +55,34 @@
 
     dispose() {
       this.events.abort();
+    }
+  }
+
+  // Sheets keep the native dialog top layer and focus restoration until slide-out finishes.
+  class Sheet extends Dialog {
+    constructor(root) {
+      super(root);
+      root.classList.add('admin-sheet');
+      this.panel = root.querySelector('.modal-dialog');
+      this.panel.classList.add('modal-dialog-scrollable');
+    }
+
+    finishClose() {
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches || !this.panel.animate) {
+        super.finishClose();
+        return;
+      }
+      this.panel.inert = true;
+      const slide = this.panel.animate(
+        [{ transform: getComputedStyle(this.panel).transform }, { transform: 'translateX(100%)' }],
+        { duration: 180, easing: 'ease-in', fill: 'forwards' }
+      );
+      const finish = () => {
+        super.finishClose();
+        slide.cancel();
+        this.panel.inert = false;
+      };
+      slide.finished.then(finish, finish);
     }
   }
 
@@ -399,5 +431,5 @@
   }, true);
   window.addEventListener('pagehide', closeSelect);
 
-  window.AdminComponents = { Dialog, Dropdown, anchorPopup };
+  window.AdminComponents = { Dialog, Sheet, Dropdown, anchorPopup };
 })();

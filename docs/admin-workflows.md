@@ -106,7 +106,7 @@ internal/admin/
 | 聚合路线运营 | `handlers.go` 中 `ListRouteGroups` / `GetRouteGroup` / `RenameRouteGroup` / `SaveRouteGroupIntroduction` / `RemoveRouteGroupMember` / `SetRouteGroupRepresentative`，`static/route_groups.html`、`static/route_groups.js` |
 | 轨迹投稿审核 | `handlers.go` 中 `ListTrackSubmissions` / `GetTrackSubmission` / `ReviewTrackSubmission`，统计复用 `GetDashboard`；页面位于 `static/track_submissions.html`、`static/track_submissions.js` |
 | 主景点目录 | `scenic_spot_handlers.go` + `ScenicSpotCatalogService`；页面 `static/scenic_spots.html`、`static/scenic_spots.js`，页面与导航显示名为「景点管理」（目录涵盖景区/公园/山系/湖泊，内部 SCP ID、API 路径与模块名 scenic_spots 不变）；目录与调用统计由 `repository.ScenicSpotRepository` 三种实现提供；自动/人工记录均直接下发客户端，归档/合并记录隐藏；确认后分批同步存量供应商资料；新建时可点击地图 POI 热点或搜索附近 POI，将资料先放入备选预览，一键代入后写入供应商来源与资料/图片；详情以弹窗编辑并可拖动排序图片 |
-| 轨迹编辑弹窗 | `static/track_editor.js` 提供共享表单，保存或删除后刷新来源列表。用户随拍独立加载，点击缩略图可看大图。在地图上点击灰色相机可看该位置的照片和说明。[详情与资源协议](api/admin-tracks.md#详情资源展示与下载) |
+| 轨迹详情抽屉 | `static/track_editor.js` 提供共享表单，保存或删除后刷新来源列表。用户随拍独立加载，点击缩略图可看大图。在地图上点击灰色相机可看该位置的照片和说明。[详情与资源协议](api/admin-tracks.md#详情资源展示与下载) |
 
 ## 关键流程
 
@@ -370,7 +370,7 @@ Kimi 景点简介使用 `MOONSHOT_API_KEY` 和可选的 `KIMI_SCENIC_DESCRIPTION
 - `permission_snapshot.go` 提供用户详情的设备快照读取，路由 `/users/:user_id/permission-snapshots` 归属 users 读取权限。`static/user_permissions.js` 在设备权限首次展开时独立异步加载，关闭/切用户取消旧请求；按安装实例显示机型、版本、采集和收到时间，非实时状态。已开启绿色、未开启红色、未知/不适用灰色，普通系统权限折叠；未知项用 textContent 安全显示，禁止把无上报视为关闭。
 ## 标签管理入口补充
 
-共享track_editor.js将标签收为三行单值：运动类型下拉，图案/景点当前名＋小浮层。图案可人工填写/清除，随原PUT保存并保留人工学习保护；景点可选候选、目录搜索、确认新名称后创建关联或地图点选，操作立即写入、保留其他草稿。详情新增只读shape_recognition_status/place_recognition_status，映射“AI等待查询/AI正在查询/AI没有查到”，有名称优先。两类手动AI按钮与诊断展示移除，生成/刷新API及自动上传后台任务保留。目录view=picker只查最多20项，300ms防抖和10秒超时/取消，双权限与expected_spot_id CAS沿用原景点关联接口；不新增仓储或表结构。协议见docs/api/admin-tracks.md。
+共享track_editor.js将标签收为三行单值：运动类型下拉，图案/景点当前名＋小浮层。图案可人工填写/清除，随原PUT保存并保留人工学习保护；景点可选候选、目录搜索、确认新名称后创建关联或地图点选，操作立即写入、保留其他草稿。详情新增只读shape_recognition_status/place_recognition_status，映射“等待识别/识别中/未识别”，有名称优先。两类手动AI按钮与诊断展示移除，生成/刷新API及自动上传后台任务保留。目录view=picker只查最多20项，300ms防抖和10秒超时/取消，双权限与expected_spot_id CAS沿用原景点关联接口；不新增仓储或表结构。协议见docs/api/admin-tracks.md。
 
 
 ### 景点详情删除与景区等级
@@ -403,7 +403,7 @@ Pixabay大图下载失败时最多回退同一缓存中的原始640图一次，�
 
 等级表单可选“暂无等级/1A/2A/3A/4A/5A”，来源/状态/时间服务端托管，人工改值或清空不被自动覆盖；旧 PUT 省略保留，空串清空，null/非法值400。新建或来源变更在相同保存内尝试采集，以保持返回版本供后续图片上传使用；自动识别新建异步采集。provider-content/backfill 在原文字图片已同步时也独立补采等级，grades 为本批补齐数；查询失败不阻止原有资料同步。完整协议见 [景点等级](track-place-discovery.md#景区等级采集与下发) 和 [删除归档](track-place-discovery.md#后台景点删除归档)。
 
-共享轨迹信息弹窗将 description 显示为“路线说明”，旁边的“AI 联网填写”调用 POST `/admin/api/tracks/:track_id/description/generate`，结果先在独立可编辑候选区展示原文与来源，原说明不变。确认后点击“一键代入并保存”，PUT `/admin/api/tracks/:track_id/description` 携带说明与source_version，三仓储CAS仅保存说明、manual/v0和更新时间，其他草稿保持原样，无需详情页保存。tracks写权限、同源与审计沿用既有链路，生成期间编辑/切换不覆盖，网络保存结果不确定时重新打开核实。说明规则v5为第一人称向朋友介绍，用数据提炼定性感受，不罗列运动数字或虚构见闻。历史轨迹无需进入自动队列，自动开关不关闭手动入口，仍共享租约与日预算。入口 `service/track_description_admin.go`、`kimi_track_description.go` 与 `repository/track_description.go`，协议见 `docs/api/admin-tracks.md`。
+共享轨迹详情抽屉将 description 显示为“路线说明”，旁边的“AI 生成”调用 POST `/admin/api/tracks/:track_id/description/generate`，结果先在独立可编辑候选区展示原文与来源，原说明不变。点击“代入说明”后只更新草稿，底部保存时先通过 PUT `/admin/api/tracks/:track_id/description` 校验版本并保存候选说明，再按需提交其余表单修改。后一步失败会显示部分成功提示并保留草稿。tracks写权限、同源与审计沿用既有链路，生成期间编辑/切换不覆盖，网络保存结果不确定时重新打开核实。说明规则v5为第一人称向朋友介绍，用数据提炼定性感受，不罗列运动数字或虚构见闻。历史轨迹无需进入自动队列，自动开关不关闭手动入口，仍共享租约与日预算。入口 `service/track_description_admin.go`、`kimi_track_description.go` 与 `repository/track_description.go`，协议见 `docs/api/admin-tracks.md`。
 
 ## AI 使用管理
 

@@ -177,6 +177,21 @@
     var visibility = track ? (track.is_running ? '录制中' : ({ 0: '已下架', 1: '公开', 2: '私密' }[track.status] || '未知')) : '暂无信息';
     $('detailTitle').textContent = item.title || '投稿详情';
     $('detailSubtitle').textContent = '轨迹编号：' + item.track_id + ' · 第 ' + item.revision + ' 版';
+    if (item.track_id && AdminAccess.can('tracks', false)) {
+      const openTrack = document.createElement('button');
+      openTrack.type = 'button'; openTrack.className = 'btn btn-sm btn-link';
+      openTrack.textContent = '查看轨迹';
+      openTrack.onclick = async () => {
+        if (reviewing || selected !== item) return;
+        const refresh = async () => {
+          if (selected !== item) return;
+          const latest = await api('/admin/api/track-submissions/' + encodeURIComponent(item.submission_id), { signal: detailController.signal });
+          if (selected === item && latest.submission?.revision === item.revision) renderDetail(latest);
+        };
+        await AdminTrackEditor.open(item.track_id, {onSaved: refresh, onDeleted: refresh});
+      };
+      $('detailSubtitle').append(openTrack);
+    }
     $('detail').innerHTML = '<section class="submission-overview"><div class="submission-detail-badges">' + typeBadge(item.track_type) + statusBadge(item.status) +
       badge(optionText('difficulty_options', item.difficulty)) + riskBadge(item.risk_level) + '</div><div class="submission-track-metrics"><div><span>路线里程</span><strong>' + esc(distance) +
       '</strong></div><div><span>运动用时</span><strong>' + esc(durationText(track && track.duration)) + '</strong></div><div><span>累计爬升</span><strong>' + esc(elevation) + '</strong></div></div></section>' +

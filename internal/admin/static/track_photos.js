@@ -52,6 +52,21 @@
       const group = node('section', 'photo-group');
       const heading = node('h3', '', '轨迹 ' + track);
       heading.append(node('small', '', photos.length + ' 张'));
+      if (track && AdminAccess.can('tracks', false)) {
+        heading.append(button('查看轨迹', 'btn btn-link btn-sm', async () => {
+          if (loading || writing) return;
+          let dirty = false;
+          const refresh = () => { dirty = true; };
+          await AdminTrackEditor.open(track, {onDeleted:refresh, onPhotoReviewed:refresh});
+          if (dirty) {
+            const previous = new Set(selected);
+            if (await load(page)) {
+              for (const row of rows) if (previous.has(row.id)) selected.add(row.id);
+              render();
+            }
+          }
+        }));
+      }
       const grid = node('div', 'photo-grid');
       for (const p of photos) {
         const card = node('div', 'photo-card');

@@ -101,9 +101,11 @@
       const body = root.querySelector('.modal-body');
       const footer = root.querySelector('.modal-footer');
       const close = root.querySelector('.btn-close');
-      const modal = new AdminComponents.Dialog(root, { backdrop: 'static' });
+      if (options.sheet && options.className) root.classList.add(options.className);
+      const modal = options.sheet ? new AdminComponents.Sheet(root) : new AdminComponents.Dialog(root, { backdrop: 'static' });
       const controller = new AbortController();
       let config = options, settled = false, hidden = false, loading = false, submitting = false, pendingValue = null, form = null;
+      let checkingClose = false, cancelling = false;
       function finish(value) {
         if (settled || hidden || submitting) return;
         settled = true; pendingValue = value;
@@ -112,16 +114,28 @@
         modal.hide();
       }
       function focusField() {
-        if (settled || hidden || !form) return;
+        if (settled || hidden || !form || options.sheet) return;
         const first = form.querySelector('input:not(:disabled):not([readonly]), textarea:not(:disabled):not([readonly]), select:not(:disabled)');
         if (first) first.focus();
       }
-      close.addEventListener('click', function () { finish(null); });
+      close.addEventListener('click', () => modal.hide());
       root.addEventListener('admin:dialog-shown', function () {
         focusField();
       });
       root.addEventListener('admin:dialog-closing', function (event) {
-        if (submitting) { event.preventDefault(); return; }
+        if (submitting || checkingClose || (options.sheet && !settled && cancelling)) { event.preventDefault(); return; }
+        if (!settled && config.hasUnsavedChanges?.()) {
+          event.preventDefault();
+          checkingClose = true;
+          confirmDialog({
+            title: '放弃未保存的修改？', message: '关闭后，未保存的表单内容将丢失。',
+            cancelText: '继续编辑', confirmText: '放弃修改', danger: true, waitForHidden: true
+          }).then(discard => {
+            checkingClose = false;
+            if (discard) finish(null);
+          });
+          return;
+        }
         controller.abort();
       });
       root.addEventListener('admin:dialog-closed', function () {
@@ -169,7 +183,6 @@
         if (!config.readOnly || typeof config.onCancel === 'function') footer.appendChild(cancel);
         if (!config.readOnly) footer.appendChild(submit);
         footer.hidden = !footer.childElementCount;
-        let cancelling = false;
         cancel.addEventListener('click', async function () {
           if (settled || cancelling) return;
           if (typeof config.onCancel !== 'function') { finish(null); return; }
@@ -210,6 +223,7 @@
         });
         submit.addEventListener('click', function () { form.requestSubmit(); });
         if (typeof config.onReady === 'function') config.onReady({ root: root, form: form, signal: controller.signal });
+        if (options.sheet) body.scrollTop = 0;
         if (root.classList.contains('show')) focusField();
       }
       async function load() {

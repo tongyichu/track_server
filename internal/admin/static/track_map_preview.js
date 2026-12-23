@@ -46,7 +46,7 @@
     const section = document.createElement('section');
     section.className = 'admin-track-map';
     const heading = document.createElement('div'); heading.className = 'admin-track-candidates-heading';
-    const title = document.createElement('h3'); title.textContent = '地图校验';
+    const title = document.createElement('h3'); title.textContent = '轨迹地图';
     const retry = document.createElement('button'); retry.type = 'button'; retry.className = 'btn btn-sm btn-outline-secondary'; retry.textContent = '重试预览'; retry.hidden = true;
     const retryMap = document.createElement('button'); retryMap.type = 'button'; retryMap.className = 'btn btn-sm btn-outline-secondary'; retryMap.textContent = '重试地图'; retryMap.hidden = true;
     heading.append(title, retryMap, retry);
@@ -74,19 +74,29 @@
     if (options.strokeColorDark) section.style.setProperty('--track-sport-night', options.strokeColorDark);
 
     function closePhoto() {
-      if (photoWindow) { photoWindow.close(); photoWindow = null; }
+      if (photoWindow) { photoWindow.close(); photoWindow = null; options.photoPanel.highlight(null); }
     }
-    function showPhotoPoint(group, position) {
+    function showPhotoPoint(group, position, initialIndex = 0) {
       lastPhotoClick = Date.now();
       clearTimeout(clickTimer); clearTimeout(lookupTimer); selectionSequence++;
       if (infoWindow) infoWindow.close();
       if (selectionMarker) { map.remove(selectionMarker); selectionMarker = null; }
       closePhoto();
       photoWindow = new amap.InfoWindow({isCustom:true, autoMove:true, offset:new amap.Pixel(0, -12),
-        content:options.photoPanel.popup(group, closePhoto)});
+        content:options.photoPanel.popup(group, closePhoto, initialIndex)});
       photoWindow.open(map, position);
     }
+    const photoGroups = new Map();
+    section.locatePhoto = photo => {
+      const group = photoGroups.get(photo);
+      if (!map || !group || disposed) return false;
+      section.scrollIntoView({ block: 'nearest' });
+      map.setCenter(group.position);
+      showPhotoPoint(group.items, group.position, group.items.indexOf(photo));
+      return true;
+    };
     function drawPhotoPoints() {
+      photoGroups.clear();
       if (!map || !options.photoPanel) return;
       closePhoto();
       if (photoMarkers.length) map.remove(photoMarkers);
@@ -98,6 +108,7 @@
         const key = position.join(',');
         if (!groups.has(key)) groups.set(key, {position, items:[]});
         groups.get(key).items.push(photo);
+        photoGroups.set(photo, groups.get(key));
       }
       for (const {position, items} of groups.values()) {
         const icon = document.createElement('button');

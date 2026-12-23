@@ -15,6 +15,20 @@ const AdminTrackPhotos = (() => {
     const canReview = () => AdminAccess.can('track_submissions', true);
     let photos = [], viewer, active, busy = false;
 
+    const cards = new Map();
+    let highlighted;
+    function highlight(p) {
+      highlighted?.classList.remove('is-located');
+      highlighted = cards.get(p);
+      highlighted?.classList.add('is-located');
+    }
+    function updateTitle() {
+      title.textContent = '用户随拍';
+      if (!photos.length) return;
+      const count = photos.filter(photo => photo.status === 'pending').length;
+      title.append(node('small', '', photos.length + ' 张' + (count ? ' · ' + count + ' 张待审核' : '')));
+    }
+
     function actions(p) {
       if (!canReview()) return [];
       const buttons = [];
@@ -43,13 +57,14 @@ const AdminTrackPhotos = (() => {
       state.dataset.status = p.status;
       const content = card.querySelector('figcaption');
       content.replaceChildren();
-      if (p.status === 'pending' && canReview()) {
-        const row = node('div', 'admin-photo-review-actions');
-        row.append(...actions(p)); content.append(row);
-      } else if (p.description) {
+      if (p.description) {
         const description = node('span', 'admin-photo-description', p.description);
         description.title = p.description;
         content.append(description);
+      }
+      if (p.status === 'pending' && canReview()) {
+        const row = node('div', 'admin-photo-review-actions');
+        row.append(...actions(p)); content.append(row);
       }
     }
 
@@ -68,11 +83,13 @@ const AdminTrackPhotos = (() => {
         if (result.code !== 0 || result.data !== true) throw new Error('审核结果待核实，请查看最新状态');
         if (signal.aborted) return;
         Object.assign(p, {status, reason, revision:p.revision + 1});
-        const card = body.querySelector('[data-photo-id="' + CSS.escape(p.id) + '"]');
+        updateTitle();
+        const card = cards.get(p);
         const restoreFocus = card.contains(document.activeElement);
         renderPhotoStatus(card, p);
         if (restoreFocus) card.querySelector('.photo-thumb').focus({preventScroll:true});
         message.textContent = '照片' + states[status];
+        panel.onReviewed?.();
       } catch (error) {
         if (signal.aborted) return;
         viewer?.close();
@@ -97,7 +114,7 @@ const AdminTrackPhotos = (() => {
         index, count:items.length, move:i => preview(items, i), actions:actions(p), busy});
     }
 
-    function popup(items, close) {
+    function popup(items, close, initialIndex = 0) {
       const box = node('div', 'admin-photo-popup');
       const dismiss = button('×', 'admin-photo-dismiss', close);
       dismiss.setAttribute('aria-label', '关闭随拍浮窗');
@@ -121,6 +138,7 @@ const AdminTrackPhotos = (() => {
       function show(i) {
         index = i;
         const p = items[i];
+        highlight(p);
         image.src = imageURL(p);
         caption.textContent = p.description || '';
         caption.hidden = !p.description;
@@ -128,7 +146,7 @@ const AdminTrackPhotos = (() => {
         previous.disabled = i === 0; next.disabled = i === items.length - 1;
       }
       box.addEventListener('click', event => event.stopPropagation());
-      show(0);
+      show(initialIndex);
       return box;
     }
 
@@ -150,7 +168,9 @@ const AdminTrackPhotos = (() => {
         }
         return;
       }
-      title.textContent = photos.length ? '用户随拍（' + photos.length + '）' : '用户随拍';
+      cards.clear();
+      photos.sort((a, b) => Number(b.status === 'pending') - Number(a.status === 'pending'));
+      updateTitle();
       if (!photos.length) {
         body.textContent = '暂无上传照片';
         onPhotos(photos);
@@ -159,13 +179,23 @@ const AdminTrackPhotos = (() => {
       const grid = node('div', 'admin-photo-grid');
       photos.forEach((p, i) => {
         const card = node('figure');
-        card.dataset.photoId = p.id;
+        cards.set(p, card);
         const thumb = tile(imageURL(p), '查看第 ' + (i + 1) + ' 张随拍', () => preview(photos, i));
         const state = node('span', 'admin-photo-state');
         state.id = 'track-photo-state-' + p.id;
         thumb.setAttribute('aria-describedby', state.id);
         thumb.append(state);
         card.append(thumb, node('figcaption'));
+        if (p.map_position) {
+          const locate = button('', 'btn btn-sm btn-ghost-secondary admin-photo-locate', () => {
+            if (!panel.onLocate?.(p)) message.textContent = '地图或拍摄位置暂不可用';
+            else message.textContent = '';
+          });
+          locate.title = '在地图上定位';
+          locate.setAttribute('aria-label', '定位第 ' + (i + 1) + ' 张随拍');
+          locate.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg>';
+          card.append(locate);
+        }
         renderPhotoStatus(card, p);
         grid.append(card);
       });
@@ -173,7 +203,8 @@ const AdminTrackPhotos = (() => {
       onPhotos(photos);
     }
     signal.addEventListener('abort', () => viewer?.dispose(), {once:true});
-    return {section, load, popup};
+    const panel = {section, load, popup, highlight};
+    return panel;
   }
   return {create};
 })();

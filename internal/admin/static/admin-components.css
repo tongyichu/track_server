@@ -334,3 +334,21 @@ dialog.modal::backdrop { background: #00000070; }
 .ms-2 { margin-inline-start: .5rem !important; }
 .me-auto { margin-inline-end: auto !important; }
 .visually-hidden { position: absolute !important; width: 1px !important; height: 1px !important; margin: -1px !important; padding: 0 !important; overflow: hidden !important; clip-path: inset(50%) !important; white-space: nowrap !important; border: 0 !important; }
+
+
+/* Right sheet. Keep the transparent area on the dialog as the dismiss target. */
+dialog.modal.admin-sheet { overflow: hidden; }
+.admin-sheet > .modal-dialog {
+  width: min(80%, 1280px); height: 100%; max-height: 100%; margin: 0 0 0 auto;
+}
+.admin-sheet > .modal-dialog > .modal-content {
+  height: 100%; border: 0; border-radius: 0; box-shadow: -8px 0 32px #0001;
+}
+.admin-sheet .modal-footer { padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+@media (max-width: 1100px) {
+  .admin-sheet > .modal-dialog { width: 100%; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .admin-sheet[open] > .modal-dialog { animation: admin-sheet-enter 220ms cubic-bezier(.2,.7,.2,1); }
+  @keyframes admin-sheet-enter { from { transform: translateX(100%); } to { transform: translateX(0); } }
+}

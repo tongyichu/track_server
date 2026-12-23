@@ -90,7 +90,7 @@
 | GET | `/admin/api/tracks/:track_id/photos/:id/image` | 轨迹查看 | 读取属于该轨迹的随拍 JPEG |
 | DELETE | `/admin/api/tracks/:track_id/previews` | 轨迹操作 | 即时清空单条轨迹的四图引用，使符合条件的记录重新进入客户端补图队列 |
 | POST | `/admin/api/tracks/:track_id/description/generate` | 轨迹操作 | 单条 AI 联网生成候选说明、来源及 source_version，不写轨迹，见 [协议](api/admin-tracks.md#路线说明与-ai-联网填写) |
-| PUT | `/admin/api/tracks/:track_id/description` | 轨迹操作 | 一键代入并保存候选说明，版本核对与CAS，仅写说明及人工来源，不提交其他草稿；见 [协议](api/admin-tracks.md#路线说明与-ai-联网填写) |
+| PUT | `/admin/api/tracks/:track_id/description` | 轨迹操作 | 保存已代入的候选说明，版本核对与CAS，仅写说明及人工来源，不提交其他草稿；见 [协议](api/admin-tracks.md#路线说明与-ai-联网填写) |
 | POST | `/admin/api/tracks/:track_id/place-refresh` | 轨迹操作 | 同步触发单条轨迹重新景点识别；任务忙 409，无索引 404 |
 | POST | `/admin/api/tracks/:track_id/scenic-spot` | 轨迹及景点操作 | 地图 POI 设置主景点，复用/创建目录并比较旧关联 ID；仅更新景点关系 |
 | GET | `/admin/api/tracks/map-config` | 轨迹查看 | 轨迹详情地图的高德 Web Key 配置（service_host 指向 `/admin/api/tracks/amap-service`） |

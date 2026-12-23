@@ -22,9 +22,8 @@
     const title = document.createElement('span'); title.className = 'admin-track-label-caption'; title.textContent = '景点';
     const currentName = document.createElement('span'); currentName.className = 'admin-track-label-current';
     const values = document.createElement('span'); values.className = 'admin-track-label-values';
-    const recognition = document.createElement('small'); recognition.className = 'admin-track-label-status';
     const add = document.createElement('span'); add.className = 'admin-track-label-action';
-    values.append(currentName, recognition); summary.append(title, values, add);
+    values.append(currentName); summary.append(title, values, add);
     const panel = document.createElement('div'); panel.className = 'admin-track-label-options';
     const canWrite = !options.readOnly && AdminAccess.can('tracks', true);
     const canManual = canWrite && AdminAccess.can('scenic_spots', true) && typeof options.scenicSpotID === 'string';
@@ -76,11 +75,9 @@
       if (typeof assignedID === 'string') expectedSpotID = assignedID;
       if (status) recognitionStatus = status;
       const selected = !!spot && !!spot.id;
-      const statuses = { waiting: 'AI等待查询', running: 'AI正在查询', not_found: 'AI没有查到' };
-      currentName.textContent = selected ? spot.name || '未命名景点' : '未关联景点';
+      const statuses = { waiting: '等待识别', running: '识别中', not_found: '未识别' };
+      currentName.textContent = selected ? spot.name || '未命名景点' : statuses[recognitionStatus] || '未关联景点';
       currentName.title = currentName.textContent; currentName.classList.toggle('is-empty', !selected);
-      recognition.textContent = selected ? '' : statuses[recognitionStatus] || '';
-      recognition.hidden = !recognition.textContent;
       add.textContent = canWrite ? (selected ? '更换景点' : '关联景点') : '查看';
       detail.hidden = !selected || !AdminAccess.can('scenic_spots', false);
       if (selected) detail.href = '/admin/scenic_spots.html?spot_id=' + encodeURIComponent(spot.id);
