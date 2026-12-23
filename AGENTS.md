@@ -52,7 +52,7 @@ Go/Hertz 轨迹服务，调用链为 middleware → handler → service → repo
 
 ## 发布与授权
 
-- 发布 App/部署 Server 通过同级 Android 仓库 [android-track-release](../android-track/.agents/skills/android-track-release/SKILL.md)：可同步、提交、推送实际发布仓库，Server 先推送再构建镜像和生产更新；仅部署 Server 不提交客户端。
+- 发布 App/部署 Server 通过同级 Android 仓库 [android-track-release](../android-track/.agents/skills/android-track-release/SKILL.md)：可同步、提交、推送实际发布仓库，Server 先推送，按[云端发布说明](deploy/README.md#生产镜像发布)通过 GitHub Actions 构建推送镜像，核对提交和摘要后再 SSH 更新生产；仅部署 Server 不提交客户端。
 - 仅修改技能不触发发布、部署或 Git 写操作。敏感配置、签名、产物和缓存不入库；分别核对 Git 和生产结果，不把已推送等同部署成功。
 - 发布范围外的 Git 写操作及不可逆破坏性操作需要当前明确授权，已授权步骤不重复询问。
 

@@ -2,96 +2,21 @@
 
 基于 Hertz 框架的 Go 服务端项目。
 
-## Docker 构建与推送指南
+## 生产镜像发布
 
-### 前置准备
+推送服务端 `main` 后，在干净的仓库根目录运行以下命令。GitHub Actions 构建管理后台和 Linux 服务镜像并推送到阿里云 ACR，开发机无需安装 Docker。
 
-1. 安装 Docker
-2. 准备阿里云镜像仓库信息：
-   - Registry 地址
-   - 命名空间
-   - 仓库名称
-   - 用户名/密码
-
----
-
-## 方式一：单架构构建（适用于mac本地）
-
-### 1. 构建镜像
 ```bash
-# 使用 Makefile
-make docker-build
-
-# 或直接使用 docker
-docker build -t hertz-track:latest -f deploy/Dockerfile .
+python3 deploy/scripts/cloud_image.py
 ```
 
-### 2. 为镜像打标签
-```bash
-# 格式：docker tag <本地镜像> <Registry地址>/<命名空间>/<仓库名>:<标签>
-docker tag hertz-track:latest crpi-p78v4agazv8zn80d.cn-beijing.personal.cr.aliyuncs.com/track_server/track_server_go:latest
-```
+命令只发布镜像并核实构建结果。生产机通过原有 SSH 流程单独更新，详见[云端发布说明](deploy/README.md#生产镜像发布)。
 
-### 3. 登录阿里云镜像仓库
-```bash
-docker login --username <用户名> --password <密码> <Registry地址>
-
-# 示例
-docker login --username 359309156@qq.com --password xxxxx crpi-p78v4agazv8zn80d.cn-beijing.personal.cr.aliyuncs.com
-```
-
-### 4. 推送镜像
-```bash
-docker push crpi-p78v4agazv8zn80d.cn-beijing.personal.cr.aliyuncs.com/track_server/track_server_go:latest
-```
-
----
-
-## 方式二：跨平台构建（linux服务器）
-
-使用 Docker Buildx 构建 linux/amd64 镜像（适用于在 Mac M1/M2/M3 上构建 Linux 服务器可用的镜像）。
-
-### 1. 创建并使用 buildx 构建器
-```bash
-docker buildx create --use --name multiarch-builder
-```
-
-### 2. 构建并直接推送（一步完成）
-```bash
-# 格式：docker buildx build --platform <目标平台> --provenance=false --sbom=false -t <完整镜像名> -f <Dockerfile> . --push
-
-docker buildx build --platform linux/amd64 --provenance=false --sbom=false -t crpi-p78v4agazv8zn80d.cn-beijing.personal.cr.aliyuncs.com/track_server/track_server_go:latest -f deploy/Dockerfile . --push
-```
-
-这里显式关闭 provenance 和 SBOM 构建证明元数据，以兼容当前阿里云个人版仓库。若推送时报 `unknown manifest class for application/vnd.oci.empty.v1+json`，可使用上面的命令重新构建并推送；该错误表明仓库拒绝了相应的 manifest 格式。参数说明见 [Docker 构建证明文档](https://docs.docker.com/build/metadata/attestations/)。
-
----
-
-## 服务器上拉取与运行
-
-### 拉取镜像
-```bash
-docker pull crpi-p78v4agazv8zn80d.cn-beijing.personal.cr.aliyuncs.com/track_server/track_server_go:latest
-```
-
-### 停止旧进程->删除旧的本地镜像
-
-
-### 方式 A：只用 `docker run`（服务器无需拷贝仓库文件）
-
-说明：该服务默认依赖 mysql。mysql提前安装好，或者购买云数据库。登录mysql: mysql -u root -p
+## 本地 Docker 构建
 
 ```bash
-# 启动业务镜像服务(方式一：直接写环境变量)
-docker run -d --name track_server_go -p 80:8080 -e 'MYSQL_DSN=root:track_server_6509HbK@tcp(172.18.0.1:3306)/track_db?charset=utf8mb4&parseTime=True' -e SERVER_ADDR=:8080 -e LOG_DIR=/var/log/track_server -v /var/log/track_server:/var/log/track_server 47947fd68507
-# 启动业务镜像服务(方式二：环境变量写入 本地 .env 文件)
-docker run -d --name track_server_go -p 80:8080 --env-file .env -v /var/log/track_server:/var/log/track_server 47947fd68507 
-
-# 进入docker容器
-docker exec -it track_server_go /bin/bash
-
-# （可选）如果你更习惯 .env 文件，也可以把它放在服务器任意路径：
-# docker run ... --env-file /opt/track_server/track_server.env <image>
+docker build -t hertz-track:local -f deploy/Dockerfile .
+docker run --rm -p 80:8080 --env-file deploy/.env -v /var/log/track_server:/var/log/track_server hertz-track:local
 ```
 
 ### 使用 docker-compose 运行完整栈（API + MongoDB）

@@ -6,6 +6,14 @@
 - 基于 `systemd` 的二进制部署
 - 基于 `Nginx` 的反向代理配置示例
 
+## 生产镜像发布
+
+1. 在[仓库 Actions Secrets](https://github.com/tongyichu/track_server/settings/secrets/actions) 配置 `ACR_USERNAME` 和 `ACR_PASSWORD`，采用阿里云 ACR 专用访问凭证，权限限于目标镜像仓库。不要在仓库或工作流中存放生产 SSH 私钥和业务配置。
+2. 在服务端仓库根目录确认 `main` 已推送且工作树干净。运行 `python3 deploy/scripts/cloud_image.py`。脚本需要 Python 3.9+、Git 推送权限及 curl，使用公开的 Actions 状态接口。每次显式发布创建唯一的 `server-image-*` 远端标签。也可从 [Actions](https://github.com/tongyichu/track_server/actions/workflows/server-image.yml) 在 main 上手动触发。普通代码推送和 PR 不发布镜像。
+3. 工作流检查提交仍为 main 最新版本，使用 `deploy/Dockerfile` 构建 linux/amd64 镜像。成功构建后登录 ACR，先推送 `sha-<完整提交号>`，再次核对 main 后更新 `latest`。两个标签的摘要必须一致。保持关闭 provenance 和 SBOM 以兼容个人版 ACR。
+4. 脚本输出运行链接、提交号和镜像摘要。中断后使用 `python3 deploy/scripts/cloud_image.py --run-id <运行编号>` 核对原构建，避免重复发布。配置缺失时在 GitHub 补齐 Secrets 后重新运行整个工作流。推送、构建或摘要核对失败时停止，不替换生产容器。
+5. 生产更新由部署端通过 SSH 执行。更新前核对 ACR 镜像摘要和 `org.opencontainers.image.revision`，更新后复核新容器的镜像、运行状态、内外网健康检查。生产只需拉取权限。
+
 ## 目录结构
 
 ```text
@@ -16,6 +24,7 @@ deploy/
 ├── nginx/
 │   └── hertz-track.conf
 ├── scripts/
+│   ├── cloud_image.py
 │   └── deploy_binary.sh
 └── systemd/
     └── hertz-track.service
