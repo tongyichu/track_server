@@ -44,7 +44,7 @@ function Cities({ data }) {
 
 function Cohorts({ data }) {
   const metrics = [["first_track", "7 天内首轨"], ["day_one_login", "次日回访"], ["day_seven_login", "第 7 日回访"]];
-  if (!data.rows.some(row => row.registered)) return <Empty>近 6 周暂无新增注册用户</Empty>;
+  if (!data.rows.some(row => row.registered)) return <Empty>近 6 周暂无新增注册</Empty>;
   return <div className="wb-heat">
     <span>注册周</span><span>人数</span>
     {metrics.map(([key, label]) => <span key={key}>{label}</span>)}
@@ -90,7 +90,7 @@ function Versions({ data }) {
 }
 
 function Companions({ data }) {
-  if (!data.rows.length) return <Empty>本期暂无已结束的同行房间</Empty>;
+  if (!data.rows.length) return <Empty>本期暂无已结束的房间</Empty>;
   return data.rows.map(row => {
     const parts = [["已生成", row.ready, "#16805c"], ["待同步", row.pending, "#d69023"],
       ["无有效点", row.empty, "#aab5c2"], ["不可用", row.unavailable, "#bf4a40"]];
@@ -111,9 +111,13 @@ function Legend({ parts, total }) {
 
 function Visibility({ data }) {
   const palette = { "公开": "#206bc4", "私密": "#95a6bb", "已删除": "#b4533a" };
-  const parts = data.map(row => [row.label || row.key, row.count, palette[row.label] || "#64748b"]);
+  const parts = data.filter(row => row.count > 0).map(row => [row.label || row.key, row.count, palette[row.label] || "#64748b"]);
+  if (parts.length === 1) {
+    const [name, value, color] = parts[0];
+    return <div className="wb-single"><i style={{ backgroundColor: color }} />{name}<strong>{count(value)} 条</strong></div>;
+  }
   const total = parts.reduce((sum, part) => sum + part[1], 0);
-  return total ? <><Stack parts={parts} /><Legend parts={parts} total={total} /></> : <Empty>本期暂无轨迹</Empty>;
+  return total ? <><Stack parts={parts} /><Legend parts={parts} total={total} /></> : <Empty>暂无状态数据</Empty>;
 }
 
 const views = { cities: Cities, cohorts: Cohorts, versions: Versions, companions: Companions, visibility: Visibility };

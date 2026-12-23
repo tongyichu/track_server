@@ -3,6 +3,7 @@
   if (workbench) workbench.addEventListener('admin:dashboard-ready', mountDashboard, { once: true });
   else mountDashboard();
 })(function () {
+  const isWorkbench = !!document.getElementById('dashboard-workbench');
   const periodLabels = { day: '今日', week: '本周', month: '本月' };
   const periodButtons = document.querySelectorAll('[data-period]');
   const initialPeriod = new URLSearchParams(location.search).get('period');
@@ -44,8 +45,6 @@
       empty.textContent = message;
       empty.hidden = !!present;
     }
-    if (present && charts[id]) charts[id].resize();
-    return present;
   }
 
   async function loadAnalyticsHealth() {
@@ -137,6 +136,9 @@
   function chartOption(id, option) {
     const instance = chart(id);
     if (!instance) return;
+    if (instance.getWidth() !== instance.getDom().clientWidth || instance.getHeight() !== instance.getDom().clientHeight) {
+      instance.resize();
+    }
     instance.setOption(option, true);
     const legend = document.getElementById(id + 'Legend');
     if (legend && option.series[0].type === 'pie') {
@@ -161,7 +163,7 @@
       tooltip: axisTooltip(),
       legend: { data: ['登录用户', '新增用户', '新增云端轨迹'], bottom: 0, itemWidth: 14, itemHeight: 8 },
       grid: baseGrid(34),
-      xAxis: { type: 'category', boundaryGap: false, data: items.map(function (item) { return item.date.slice(5); }), axisLine: { lineStyle: { color: '#dce1e8' } }, axisTick: { show: false } },
+      xAxis: { type: 'category', boundaryGap: false, axisLabel: { hideOverlap: true, interval: Math.max(0, Math.ceil(items.length / 8) - 1), showMaxLabel: true }, data: items.map(function (item) { return item.date.slice(5); }), axisLine: { lineStyle: { color: '#dce1e8' } }, axisTick: { show: false } },
       yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#edf0f5' } } },
       series: [
         { name: '登录用户', type: 'line', smooth: false, symbol: 'none', lineStyle: { width: 3 }, areaStyle: { opacity: .07 }, data: items.map(function (item) { return item.active_users; }) },
@@ -174,7 +176,8 @@
   function renderFunnel(data) {
     data = data || {};
     const registered = number(data.registered);
-    if (!chartHasData('funnelChart', registered > 0, '本期暂无新增注册用户')) return;
+    if (!isWorkbench) chartHasData('funnelChart', registered > 0, '本期暂无新增注册用户');
+    if (!registered) return;
     const values = [
       { name: '注册', value: registered },
       { name: '上传轨迹', value: number(data.uploaded) },
@@ -206,7 +209,7 @@
       if (reviewed) bar.firstElementChild.style.width = (number(review.approval_rate) * 100) + '%';
     }
     setText('avgReviewHours', reviewed ? formatDurationHours(review.avg_review_hours) : empty);
-    document.getElementById('reviewBreakdown').hidden = !review;
+    document.getElementById('reviewBreakdown').hidden = !reviewed;
   }
 
   function renderReviewChart(review) {
@@ -222,7 +225,9 @@
     const resolved = feedback && number(feedback.resolved_in_period) > 0;
     const empty = feedback ? '暂无样本' : '—';
     setText('avgResolutionHours', resolved ? formatDurationHours(feedback.avg_resolution_hours) : empty);
-    document.getElementById('feedbackBreakdown').hidden = !feedback;
+    const hasFeedback = feedback && (feedback.platforms?.length ||
+      ['pending', 'processing', 'resolved', 'ignored'].some(key => feedback[key] > 0));
+    document.getElementById('feedbackBreakdown').hidden = !hasFeedback;
   }
 
   function renderFeedbackCharts(feedback) {
@@ -246,7 +251,25 @@
 
   function renderContentMetrics(content) {
     content = content || {};
-    const hasCompletedTracks = content.types?.some(item => item.count > 0);
+    const types = (content.types || []).filter(item => item.count > 0);
+    const hasCompletedTracks = types.length > 0;
+    const summary = document.getElementById('trackTypeSummary');
+    if (summary) {
+      const ring = document.getElementById('trackTypeChart').closest('.dashboard-ring');
+      ring.hidden = types.length < 2;
+      summary.hidden = !ring.hidden;
+      summary.replaceChildren();
+      if (types.length === 1) {
+        const item = types[0];
+        const dot = document.createElement('i');
+        dot.style.backgroundColor = item.theme_color || '#8796ab';
+        const count = document.createElement('strong');
+        count.textContent = formatNumber(item.count) + ' 条';
+        summary.append(dot, item.label || item.key || '未知', count);
+      } else if (!types.length) {
+        summary.textContent = '本期暂无已完成轨迹';
+      }
+    }
     setText('avgDistance', hasCompletedTracks ? formatDistance(content.avg_distance_m) : '—');
     setText('avgDuration', hasCompletedTracks ? formatDurationSeconds(content.avg_duration_s) : '—');
     setText('staleRunning', formatNumber(content.stale_running));
@@ -261,8 +284,9 @@
     if (document.getElementById('trackStatusChart')) {
       chartOption('trackStatusChart', pieOption(distributionData(content.statuses), ['#2fb344', '#f59f00', '#d63939']));
     }
-    const types = content.types || [];
-    if (!chartHasData('trackTypeChart', types.some(item => item.count > 0), '本期暂无运动类型数据')) return;
+    const types = (content.types || []).filter(item => item.count > 0);
+    if (!isWorkbench) chartHasData('trackTypeChart', types.length > 0, '本期暂无运动类型数据');
+    if (!types.length || (isWorkbench && types.length === 1)) return;
     chartOption('trackTypeChart', pieOption(distributionData(types), types.map(item => item.theme_color || '#8796ab')));
   }
 
@@ -287,12 +311,19 @@
     engagement = engagement || {};
     trend = trend || [];
     const hasActivity = trend.some(day => day.navigations || day.likes || day.collections || day.comments);
-    if (!chartHasData('engagementChart', hasActivity, '所示日期内暂无互动')) return;
+    if (isWorkbench) {
+      document.getElementById('engagementRangeHint').hidden = !hasActivity;
+      document.getElementById('engagementChart').hidden = !hasActivity;
+      if (!hasActivity) return;
+    } else {
+      chartHasData('engagementChart', hasActivity, '所示日期内暂无互动');
+      if (!hasActivity) return;
+    }
     chartOption('engagementChart', {
       aria: { enabled: true }, animation: false,
       color: [colors[0], colors[1], colors[3], colors[2]], tooltip: axisTooltip(),
       legend: { data: ['收藏', '导航', '点赞', '评论'], bottom: 0, itemWidth: 14, itemHeight: 8 }, grid: baseGrid(34),
-      xAxis: { type: 'category', boundaryGap: false, data: trend.map(function (item) { return item.date.slice(5); }), axisTick: { show: false }, axisLine: { lineStyle: { color: '#dce1e8' } } },
+      xAxis: { type: 'category', boundaryGap: false, axisLabel: { hideOverlap: true, interval: Math.max(0, Math.ceil(trend.length / 8) - 1), showMaxLabel: true }, data: trend.map(function (item) { return item.date.slice(5); }), axisTick: { show: false }, axisLine: { lineStyle: { color: '#dce1e8' } } },
       yAxis: { type: 'value', minInterval: 1, splitLine: { lineStyle: { color: '#edf0f5' } } },
       series: [
         { name: '收藏', type: 'line', smooth: false, symbol: 'none', data: trend.map(function (item) { return item.collections; }) },
@@ -309,12 +340,18 @@
     setText('companionCreated', formatNumber((companion.created || {}).current));
     setText('companionEnded', formatNumber(companion.ended));
     setText('companionAutoEnded', formatNumber(companion.auto_ended));
-    setText('companionParticipants', formatNumber(companion.avg_participants, 1) + ' 人');
+    setText('companionParticipants', number(companion.created?.current) ?
+      formatNumber(companion.avg_participants, 1) + ' 人' : '—');
   }
 
   function renderTopTracks(items) {
     const body = document.getElementById('topTracks');
     body.replaceChildren();
+    if (isWorkbench) {
+      document.getElementById('rankingSection').hidden = !items.length;
+      document.getElementById('rankingHint').hidden = !!items.length;
+      if (!items.length) return;
+    }
     if (!items.length) {
       const cell = body.insertRow().insertCell();
       cell.colSpan = 5;
@@ -545,6 +582,7 @@
       if (panel === cityPanel && !data.pagination) throw new Error('invalid city pagination');
       replaceManagementRows(panel, data);
       panel.dataset.loadedPeriod = data.period;
+      panel.removeAttribute('data-stale');
       if (panel === cityPanel) {
         cityPage = data.pagination;
         loadedSort = data.sort;
@@ -553,9 +591,11 @@
         renderTodoCounts(data.rows);
         todoStatus.textContent = '';
       }
-      status.textContent = panel.hasAttribute('data-workbench-period') ? dateRange(data.range.start, data.range.end) : '';
+      status.textContent = panel.hasAttribute('data-workbench-period') && (!isWorkbench || data.period !== latestData?.period)
+        ? dateRange(data.range.start, data.range.end) : '';
     } catch (_) {
       if (controller.signal.aborted) return;
+      panel.toggleAttribute('data-stale', !!previous);
       if (panel === cityPanel && previous) selectCitySort(loadedSort);
       const previousLabel = panel.hasAttribute('data-workbench-period') ? periodLabels[previous] : '上次';
       status.textContent = previous ? '读取失败，保留' + previousLabel + '结果。' : '读取失败，请刷新重试。';
@@ -598,8 +638,24 @@
     setText('updatedAt', '最近更新 ' + AdminTime.dateTime(data.updated_at) + '（北京时间）');
     const trend = data.trend || [];
     const trendRange = trend.length ? dateRange(trend[0].date, trend[trend.length - 1].date) : '';
-    setText('trendRangeHint', trendRange);
-    setText('engagementRangeHint', trendRange ? '每日趋势 · ' + trendRange : '');
+    if (isWorkbench) {
+      const hasRegistrations = number(data.funnel?.registered) > 0;
+      document.getElementById('funnelSection').hidden = !hasRegistrations;
+      document.getElementById('funnelHint').hidden = !data.funnel || hasRegistrations;
+      for (const id of ['trendRangeHint', 'engagementRangeHint']) {
+        const hint = document.getElementById(id);
+        hint.textContent = trend.length ? '近 ' + trend.length + ' 天' : '';
+        hint.title = trendRange;
+      }
+      document.querySelectorAll('[data-workbench-period]').forEach(panel => {
+        if (!tableRequests.has(panel) && panel.dataset.loadedPeriod === data.period && !panel.hasAttribute('data-stale')) {
+          panel.querySelector('[data-table-status]').textContent = '';
+        }
+      });
+    } else {
+      setText('trendRangeHint', trendRange);
+      setText('engagementRangeHint', trendRange ? '每日趋势 · ' + trendRange : '');
+    }
     renderReviewMetrics(data.review);
     renderFeedbackMetrics(data.feedback);
     renderContentMetrics(data.content);
